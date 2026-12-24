@@ -89,6 +89,7 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 | `economy.py` | Multi-day economy, hunger, spoilage and prices |
 | `shared_reasoning.py` | Deterministic collection policy |
 | `gemini_reasoning.py`, `live_market.py` | Gemini adapter, pacing and request budget |
+| `fireworks_reasoning.py`, `pilot.py` | Fireworks adapter, and a two-model pilot that makes no calls unless asked |
 | `experiment.py`, `strategies.py` | Offline experiments and the rules they compare |
 | `local_auction.py` | Plain-loop engine for experiments and the browser demo, checked against LangGraph |
 | `daily_plans.py`, `decision_checks.py` | One bidding plan per day, and checks for clearly wrong decisions |

@@ -8,6 +8,7 @@ from functools import partial
 
 from auction_scenario import _price_ladder
 from economy import DAILY_NEED, food_supply
+from fireworks_reasoning import request_fireworks
 from gemini_reasoning import DEFAULT_REQUEST_TIMEOUT, request_gemini
 from shared_reasoning import FISH_TYPES
 
@@ -25,6 +26,7 @@ PLAN_SCHEMA = {
     "required": ["urgent_limits", "limits", "enough_food", "reason"],
     "additionalProperties": False,
 }
+PLAN_OUTPUT_TOKENS = 1024
 PLAN_INSTRUCTIONS = """You are a consumer on an island where all food comes from a daily Dutch fish auction. Plan your bids for today before the market opens.
 
 Fish are sold one at a time. Each starts at its opening price and falls in steps to the floor. The first price that any consumer accepts ends the sale, and a random draw decides between consumers who accept the same price. A fish that nobody accepts at the floor is thrown away. The market state lists today's fish by species in fish_today, how many consumers are bidding, the opening prices and the floor. You do not know the order of sale or what others will pay.
@@ -35,7 +37,9 @@ Your food supply is your food level plus everything your stock can restore. You 
 - urgent_limits: for H (hake), S (sole) and T (tuna), the highest price you accept while your food supply is below 2. Use 0 to refuse a species.
 - limits: the same, used once your food supply is 2 or more.
 - enough_food: stop bidding once your food supply reaches this number.
-- reason: one short sentence explaining the main trade-off."""
+- reason: one short sentence explaining the main trade-off.
+
+Answer only with JSON in this form: {"urgent_limits": {"H": integer, "S": integer, "T": integer}, "limits": {"H": integer, "S": integer, "T": integer}, "enough_food": integer, "reason": string}"""
 
 
 def valid_plan(answer):
@@ -113,11 +117,18 @@ def plan_from_rule(rule, view, buyer):
             "enough_food": 2 * DAILY_NEED, "reason": "Limits taken from a fixed rule.", "status": "mock"}
 
 
-def plan_with_gemini(view, buyer, *, api_key, timeout=DEFAULT_REQUEST_TIMEOUT, pace=None):
-    """Ask Gemini for one plan. Nothing in the app or the experiment command calls this yet."""
-    return request_gemini({"market": view, "consumer": dict(buyer)}, valid_plan,
-                          instructions=PLAN_INSTRUCTIONS, schema=PLAN_SCHEMA,
-                          api_key=api_key, timeout=timeout, max_output_tokens=1024, pace=pace)
+def plan_with(send, view, buyer, *, api_key, timeout=DEFAULT_REQUEST_TIMEOUT, pace=None, on_reply=None):
+    """Ask one provider for a plan. Every provider gets the same prompt and schema."""
+    # These two only serve the built-in rules. scarcity compares fish with consumers, not with their needs.
+    consumer = {key: value for key, value in buyer.items() if key not in ("policy", "scarcity")}
+    return send({"market": view, "consumer": consumer}, valid_plan,
+                instructions=PLAN_INSTRUCTIONS, schema=PLAN_SCHEMA, api_key=api_key, timeout=timeout,
+                max_output_tokens=PLAN_OUTPUT_TOKENS, pace=pace, on_reply=on_reply)
+
+
+# Only the pilot and tests use these. The app does not.
+plan_with_gemini = partial(plan_with, request_gemini)
+plan_with_fireworks = partial(plan_with, request_fireworks)
 
 
 def rule_planner(rule):

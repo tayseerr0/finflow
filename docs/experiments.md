@@ -36,11 +36,28 @@ A Dutch auction only asks one real question: at what price do you stop waiting? 
 
 Plans taken from the adaptive and frugal rules reproduce those rules' runs exactly. They need 120 plans in the default run, instead of 6,180 replies for adaptive. This does not show that a language model plans as well as it reacts. That needs a live comparison.
 
-The Gemini version is tested with simulated replies only. Neither the app nor the experiment command calls it. A failed plan is recorded as no decision for that day, never as a choice to wait.
+The Gemini and Fireworks versions are tested with simulated replies only. Neither the app nor the experiment command calls them. A failed plan is recorded as no decision for that day, never as a choice to wait.
 
 ## Decision checks
 
 A valid reply can still be a bad decision. `decision_checks.py` counts choices that are wrong under the rules whatever the consumer's style, such as refusing the last affordable fish when going without means death. The original collection policy fails that check in all nine cases, because it was written for a market without hunger.
+
+## Live pilot, not run yet
+
+`pilot.py` asks Gemini 3.5 Flash-Lite and DeepSeek V4.1 Flash 1214 (on Fireworks) for a plan in the same 100 Scarcity situations. In half of them the consumer has too little food for tonight. Two unrelated models show whether a behaviour is general or belongs to one of them.
+
+```sh
+python pilot.py                                    # size and cost, no calls
+python pilot.py --run gemini --max-requests 200    # spends quota
+python pilot.py --run fireworks --max-requests 200 # spends quota
+python pilot.py --compare runs/pilot-gemini-*.jsonl runs/pilot-fireworks-*.jsonl
+```
+
+- **Same conditions:** both models get the same prompt, schema, scenarios, 20-second timeout and single retry. Reasoning is minimal on Gemini and off on Fireworks. Other settings are the provider's defaults.
+- **Limit:** `--max-requests` counts every attempt, including retries. The run stops before it could pass the limit.
+- **Record:** each run saves the model, a fingerprint of the prompt and scenarios, every raw reply and its token count in `runs/`, which Git ignores. Keys come from `GEMINI_API_KEY` and `FIREWORKS_API_KEY` and are never written.
+- **Reported:** usable replies, time, tokens and cost, then clear mistakes and how boldly each model bids next to the adaptive and frugal rules.
+- **Next step:** the Scarcity market is worth running with a model only if at least 96 of its 100 replies are usable after one retry, which Gemini reached in FinFlow 1.0.
 
 ## Limits
 

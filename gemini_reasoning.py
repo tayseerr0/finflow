@@ -53,7 +53,7 @@ def _wait(
     status: Literal["provider_timeout", "provider_rate_limit", "provider_error", "invalid_response"],
     reason: str,
 ) -> Decision:
-    logger.warning("Gemini merchant decision failed (%s): %s", status, reason)
+    logger.warning("Model reply unusable (%s): %s", status, reason)
     return {"action": "WAIT", "reason": reason, "status": status}
 
 
@@ -88,10 +88,12 @@ def request_gemini(
     timeout: float = DEFAULT_REQUEST_TIMEOUT,
     max_output_tokens: int = 256,
     pace: Callable[[], None] | None = None,
+    on_reply: Callable[[object], None] | None = None,
 ) -> dict:
     """Send one structured request, retry one transient failure and validate the JSON answer.
 
     parse returns the accepted fields, or None when the answer breaks the contract.
+    on_reply receives each decoded provider response, for example to store it.
     """
     prompt = json.dumps(content)
     request = Request(
@@ -110,6 +112,19 @@ def request_gemini(
         method="POST",
     )
     request.add_unredirected_header("x-goog-api-key", api_key)
+    return send_request(request, "Gemini", _answer_text, parse, timeout=timeout, pace=pace, on_reply=on_reply)
+
+
+def _answer_text(payload):
+    """Return the answer, or None if Gemini stopped early."""
+    candidate = payload["candidates"][0]
+    if candidate["finishReason"] != "STOP":
+        return None
+    return "".join(part["text"] for part in candidate["content"]["parts"] if not part.get("thought"))
+
+
+def send_request(request, provider, read_text, parse, *, timeout, pace=None, on_reply=None) -> dict:
+    """Send a prepared request to any provider, with one retry, a trace per attempt and strict parsing."""
     attempts = []
     for attempt in (1, 2):
         if pace is not None:
@@ -129,15 +144,15 @@ def request_gemini(
             exc.close()
             retryable = exc.code in (429, 503)
             status = "provider_rate_limit" if exc.code == 429 else "provider_error"
-            failure = (status, f"Gemini returned HTTP {exc.code}.")
+            failure = (status, f"{provider} returned HTTP {exc.code}.")
         except (URLError, OSError) as exc:
             retryable = isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError)
             failure = (
-                ("provider_timeout", "Gemini request timed out.") if retryable
-                else ("provider_error", "Gemini network request failed.")
+                ("provider_timeout", f"{provider} request timed out.") if retryable
+                else ("provider_error", f"{provider} network request failed.")
             )
         except ValueError:
-            failure = ("invalid_response", "Gemini returned an unreadable response.")
+            failure = ("invalid_response", f"{provider} returned an unreadable response.")
         trace["latency_ms"] = round((perf_counter() - started) * 1000)
         trace["status"] = failure[0] if failure else "received"
         attempts.append(trace)
@@ -147,26 +162,25 @@ def request_gemini(
             return {**_wait(*failure), "attempts": attempts}
         sleep(1)
 
-    decision = _parse_response(payload, parse)
+    if on_reply is not None:
+        on_reply(payload)
+    decision = _parse_response(payload, provider, read_text, parse)
     attempts[-1]["status"] = decision["status"]
     return {**decision, "attempts": attempts}
 
 
-def _parse_response(payload, parse: Callable[[object], dict | None]) -> dict:
+def _parse_response(payload, provider, read_text, parse: Callable[[object], dict | None]) -> dict:
     try:
-        candidate = payload["candidates"][0]
-        if candidate["finishReason"] != "STOP":
-            return _wait("invalid_response", "Gemini did not finish its answer.")
-        text = "".join(
-            part["text"] for part in candidate["content"]["parts"] if not part.get("thought")
-        )
+        text = read_text(payload)
+        if text is None:
+            return _wait("invalid_response", f"{provider} did not finish its answer.")
         answer = json.loads(text)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-        return _wait("invalid_response", "Gemini did not return a readable decision.")
+        return _wait("invalid_response", f"{provider} did not return a readable decision.")
 
     accepted = parse(answer)
     if accepted is None:
-        return _wait("invalid_response", "Gemini returned a decision outside the expected schema.")
+        return _wait("invalid_response", f"{provider} returned a decision outside the expected schema.")
     return {**accepted, "status": "llm"}
 
 

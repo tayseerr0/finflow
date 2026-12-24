@@ -6,7 +6,7 @@ FinFlow 2.0 is a local multi-day fish market. LangGraph runs every auction. Foll
 
 - `economy.py` simulates days, households, hunger, spoilage and prices.
 - `langgraph_auction.py` runs the auction graph, with `auction_scenario.py` for state and `auction_resolver.py` for winner selection.
-- `shared_reasoning.py` holds the deterministic collection policy. `gemini_reasoning.py` and `live_market.py` handle optional Gemini decisions, pacing and the request budget.
+- `shared_reasoning.py` holds the deterministic collection policy. `gemini_reasoning.py` and `live_market.py` handle optional Gemini decisions, pacing and the request budget. `fireworks_reasoning.py` sends the same requests to Fireworks, only for `pilot.py`.
 - `experiment.py` regenerates `docs/experiment-tables.md` offline, using the rules in `strategies.py` and the plain-loop engine in `local_auction.py`. `daily_plans.py` holds the one-plan-per-day interface and `decision_checks.py` scores clearly wrong decisions.
 - `auction_merchant.py` holds the merchant reply and schedule checks that both engines share. It must not import LangGraph.
 - `demo/` holds the browser demo files and `tools/build_demo.py` builds the site. `web/backend.js` and `demo/backend.js` must keep the same exports.
@@ -20,5 +20,5 @@ FinFlow 2.0 is a local multi-day fish market. LangGraph runs every auction. Foll
 - Reject stale, duplicate or unaffordable bids, prevent negative balances, and settle each fish at most once.
 - Break ties uniformly with the dedicated seeded generator. Seeded local runs must stay reproducible.
 - The plain-loop engine must give the same records as LangGraph. The app always uses LangGraph. Only the experiments and the browser demo use the plain loop.
-- Live Gemini calls stay off by default and within the server's request budget.
+- Live model calls stay off by default. The server keeps to its request budget and `pilot.py` to `--max-requests`.
 - Keep credentials, virtual environments and generated runs out of Git.
