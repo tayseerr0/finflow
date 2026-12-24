@@ -199,9 +199,14 @@ def supper(config, population, day):
     return meals, spoiled, deaths
 
 
-def simulate(config, live=None):
+def simulate(config, live=None, *, auction=run_auction, agents=None):
+    """Yield one record per day.
+
+    Experiments may replace the auction engine, or pass agents: a function that receives the
+    morning's market and returns that day's reasoner. The configured policy is then unused.
+    """
     reasoner = None if config.policy == "baseline" else advise
-    if config.policy == "gemini":
+    if agents is None and config.policy == "gemini":
         if live is None or not live.active:
             raise ValueError("A live run requires an explicit budget")
         reasoner = live.decide
@@ -216,7 +221,9 @@ def simulate(config, live=None):
             boat["caught"] += catch
         morning = deepcopy(people)
         before = deepcopy(boats)
-        final = run_auction(initial, tie_seed=config.seed + day, reasoner=reasoner)
+        if agents is not None:
+            reasoner = agents(initial)
+        final = auction(initial, tie_seed=config.seed + day, reasoner=reasoner)
         lots = settle(day, people, boats, final)
         for lot, item in zip(lots, initial["remaining_fish"], strict=True):
             lot["prices"] = item["prices"][:len(lot["rounds"])]
