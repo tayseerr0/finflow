@@ -14,7 +14,7 @@ A multi-agent island economy where LangGraph agents compete in Dutch auctions, m
 
 - **Agent orchestration:** a LangGraph graph broadcasts each price, sends every merchant an isolated snapshot, and joins the replies before resolving the round.
 - **Settlement the model cannot override:** agents only advise. Code rejects stale, duplicate or unaffordable bids and breaks ties with a dedicated seed.
-- **Measured LLM reliability:** across 100 decisions, one retry raised usable responses from 82 to 96. See the [Gemini evaluation](GEMINI_RESULTS.md).
+- **Measured LLM reliability:** across 100 decisions measured on FinFlow 1.0, one retry raised usable responses from 82 to 96. Version 2.0 keeps that adapter but adds a survival prompt that has not been benchmarked. See the [Gemini evaluation](GEMINI_RESULTS.md).
 - **Streaming API:** FastAPI sends each simulated day as it is computed, limits concurrent runs and frees the slot when a browser leaves.
 - **Controlled cost:** live calls are off by default, paced, capped by a request budget and logged per attempt.
 - **Tested offline:** CI runs the suite on Python 3.10 and 3.13 with simulated model replies, then runs a simulation inside the Docker image.
@@ -76,6 +76,7 @@ Single runs can mislead, so one command repeats each comparison over 300 seeds w
 
 - **Default supply does not separate strategies.** All 12 consumers survive under every rule tested, including random bidding.
 - **Scarcity creates a conflict.** A consumer that buys at any affordable price survives 98% of the time among adaptive ones, against 88% for an adaptive consumer. When all 12 do it, average survivors fall from 10.6 to 7.2.
+- **Sellers gain from it.** All-grabber markets bring in the most revenue. All-frugal markets bring in the least, yet keep about as many consumers alive as adaptive ones.
 
 Read the [method and limits](docs/experiments.md) or the [full tables](docs/experiment-tables.md). How a language model behaves in this conflict has not been measured.
 
@@ -100,7 +101,7 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 ## Limitations
 
 - A seed reproduces local policies, not live Gemini replies.
-- The reliability figures come from 100 decisions in two runs on one model.
+- The reliability figures come from 100 decisions in two FinFlow 1.0 runs on one model.
 - Runs are stored in the browser only. The server keeps no history.
 
 ## Credits
