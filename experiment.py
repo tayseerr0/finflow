@@ -31,13 +31,28 @@ def run(config, agents):
     return list(simulate(config, auction=run_local_auction, agents=agents))
 
 
+def gini(values):
+    """Inequality from 0, when everyone has the same, towards 1, when one has everything."""
+    ordered, total = sorted(values), sum(values)
+    if not total:
+        return 0.0
+    count = len(ordered)
+    return sum((2 * rank - count - 1) * value for rank, value in enumerate(ordered, 1)) / (count * total)
+
+
 def outcome(days, members=()):
-    """Summarise the final day, and how many of the listed consumers survived."""
+    """Summarise the final day for the sellers, the group and the listed consumers."""
     people = days[-1]["people"]
     alive = {person["id"] for person in people if person["death"] is None}
+    chosen = [person for person in people if person["id"] in members]
+    revenue = sum(person["spent"] for person in people)
     return {"alive": len(alive), "members": len(alive & set(members)),
+            "revenue": revenue, "price": revenue / max(1, sum(person["wins"] for person in people)),
             "meals": sum(person["meals"] for person in people),
-            "price": sum(person["spent"] for person in people) / max(1, sum(p["wins"] for p in people))}
+            "favorites": sum(person["favorites"] for person in people),
+            "coins": fmean([p["budget"] for p in people if p["id"] in alive]) if alive else 0.0,
+            "inequality": gini([person["meals"] for person in people]),
+            "own": {key: sum(person[key] for person in chosen) for key in ("meals", "favorites", "spent", "budget")}}
 
 
 def mixed(task):
@@ -145,29 +160,40 @@ def report(count, workers):
                 gaps = [a["alive"] - b["alive"] for a, b in zip(runs, everyone[config, "adaptive"])]
                 rows.append([label, mean_text([r["alive"] for r in runs]),
                              "" if name == "adaptive" else mean_text(gaps),
-                             mean_text([r["meals"] for r in runs]), mean_text([r["price"] for r in runs])])
+                             mean_text([r["revenue"] for r in runs], 0), mean_text([r["price"] for r in runs]),
+                             mean_text([r["meals"] for r in runs]), mean_text([r["favorites"] for r in runs]),
+                             mean_text([r["coins"] for r in runs], 0),
+                             mean_text([r["inequality"] for r in runs], 2)])
             parts += [f"## Everyone follows one rule: {title}\n",
                       table(["Rule", "Survivors of 12", "Same-seed difference from adaptive",
-                             "Meals", "Mean price"], rows)]
+                             "Seller revenue", "Mean price", "Meals", "Preferred fish bought",
+                             "Coins left per survivor", "Meal inequality"], rows)]
+        parts.append("Seller revenue is every coin the consumers spent. Meal inequality is a Gini index over all 12 "
+                     "consumers, including those who died: 0 means equal meals and higher means less equal.\n")
         best = list(each(hungriest_first, [replace(SCARCITY, seed=s) for s in sample]))
         parts.append(f"Feeding the hungriest first would keep {mean_text(best)} alive under Scarcity. "
                      "This reference ignores money and storage, and is not a proven maximum.\n")
 
-        rows = [[label, share_text(sum(r["members"] for r in spread(SCARCITY, "adaptive", name, 1)), count)]
-                for name, label in RULES.items()]
+        rows = []
+        for name, label in RULES.items():
+            runs = spread(SCARCITY, "adaptive", name, 1)
+            own = [mean_text([r["own"][key] for r in runs], digits)
+                   for key, digits in (("meals", 1), ("favorites", 1), ("spent", 0), ("budget", 0))]
+            rows.append([label, share_text(sum(r["members"] for r in runs), count), *own])
         parts += ["## One consumer among 11 adaptive ones, Scarcity\n",
-                  table(["Its rule", "Its survival"], rows)]
+                  table(["Its rule", "Its survival", "Its meals", "Its preferred fish", "Coins it spent",
+                         "Coins it kept"], rows)]
 
         rows = []
         for members in range(DEFAULT.consumers + 1):
             runs = spread(SCARCITY, "adaptive", "grabber", members)
             grabbers = sum(r["members"] for r in runs)
             others = sum(r["alive"] for r in runs) - grabbers
-            rows.append([members, mean_text([r["alive"] for r in runs]),
+            rows.append([members, mean_text([r["alive"] for r in runs]), mean_text([r["revenue"] for r in runs], 0),
                          f"{grabbers / (members * count):.0%}" if members else "",
                          f"{others / ((12 - members) * count):.0%}" if members < 12 else ""])
         parts += ["## More grabbers among adaptive consumers, Scarcity\n",
-                  table(["Grabbers", "Survivors of 12", "Grabbers alive", "Adaptive alive"], rows)]
+                  table(["Grabbers", "Survivors of 12", "Seller revenue", "Grabbers alive", "Adaptive alive"], rows)]
 
         rows = []
         for low, high in SUPPLIES:

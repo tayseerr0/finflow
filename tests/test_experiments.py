@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from daily_plans import PLAN_SCHEMA, apply_plan, daily, plan_with_gemini, rule_planner, valid_plan
 from decision_checks import ask_rule, score
 from economy import Settings, simulate
-from experiment import SCARCITY, compare_plan, hungriest_first, mixed, report, run, same_as_langgraph, varied, wilson
+from experiment import SCARCITY, compare_plan, gini, hungriest_first, mixed, outcome, report, run, same_as_langgraph, varied, wilson
 from langgraph_auction import run_auction
 from local_auction import run_local_auction
 from strategies import population, rules
@@ -67,6 +67,21 @@ class ExperimentTests(unittest.TestCase):
         everyone = mixed((SCARCITY, "adaptive", "grabber", 12))
         self.assertEqual(everyone["alive"], everyone["members"])
         self.assertEqual(everyone["alive"], mixed((SCARCITY, "grabber", "grabber", 0))["alive"])
+
+    def test_gini(self):
+        self.assertEqual(gini([3, 3, 3]), 0)
+        self.assertEqual(gini([0, 0]), 0)
+        self.assertAlmostEqual(gini([0, 0, 0, 8]), 0.75)
+        self.assertAlmostEqual(gini([3, 1]), 0.25)
+
+    def test_outcome_covers_sellers_group_and_individual(self):
+        days = run(SCARCITY, population(rules(1)["adaptive"]))
+        people = days[-1]["people"]
+        result = outcome(days, [2])
+        self.assertEqual(result["revenue"], sum(boat["revenue"] for boat in days[-1]["fleet"]))
+        self.assertEqual(result["own"], {key: people[1][key] for key in ("meals", "favorites", "spent", "budget")})
+        self.assertAlmostEqual(result["coins"] * result["alive"],
+                               sum(p["budget"] for p in people if p["death"] is None))
 
     def test_hungriest_first_reference(self):
         none = Settings(catch_min=0, catch_max=0)
