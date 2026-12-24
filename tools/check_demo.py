@@ -21,7 +21,7 @@ from economy import Settings, simulate  # noqa: E402
 
 DESKTOP = {"viewport": {"width": 1280, "height": 800}}
 PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True}
-CONFIGS = (Settings(), Settings(catch_min=1, catch_max=2, seed=7, policy="baseline", bonus=True))
+CONFIGS = (Settings(), Settings(catch_min=6, catch_max=8, seed=7, policy="baseline", bonus=True))
 
 
 class Quiet(SimpleHTTPRequestHandler):

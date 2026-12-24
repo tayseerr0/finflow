@@ -814,3 +814,22 @@ tr:last-child td {
     bottom: 140px;
   }
 }
+.food {
+  color: #83df96;
+}
+.food.level-1 {
+  color: #ffd064;
+}
+.food.level-0 {
+  color: #ff756b;
+}
+.food i {
+  display: inline-block;
+  width: 16px;
+  height: 9px;
+  margin-right: 2px;
+  border: 1px solid;
+}
+.food i.full {
+  background: currentColor;
+}

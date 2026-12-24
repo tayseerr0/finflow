@@ -408,6 +408,13 @@ function badge(x, y, text, bg, fg = '#fff8dc') {
   c.fillStyle = fg
   c.fillText(text, Math.round(x), Math.round(y))
 }
+function foodBar(x, y, level) {
+  box(x - 8, y, 16, 6, '#112844')
+  for (let i = 0; i < 3; i++) {
+    const empty = level <= 0 ? '#ab3541' : '#53677a'
+    box(x - 7 + i * 5, y + 1, 4, 4, i >= level ? empty : level === 1 ? '#ffcd54' : '#73ed96')
+  }
+}
 function decisionIcon(x, y, action) {
   const buy = action === 'BUY'
   box(x - 6, y - 5, 12, 10, '#142d42')
@@ -595,11 +602,14 @@ export function render(scene, seconds, delta) {
         labels.push(() => badge(x, y - 22, '+' + scene.income, '#90602a'))
       } else if (scene.event === 'Hunger' && consumer) {
         labels.push(() =>
-          badge(x, y - 23, a.hunger ? '!' + a.hunger : 'OK', a.hunger ? '#b5443d' : '#16785c'),
+          a.food !== undefined
+            ? foodBar(x, y - 27, a.food)
+            : badge(x, y - 23, a.hunger ? '!' + a.hunger : 'OK', a.hunger ? '#b5443d' : '#16785c'),
         )
       } else if (scene.event === 'Dinner' && consumer) {
         const ate = day.meals.find((m) => m.consumer === a.id)
         labels.push(() => {
+          if (a.food !== undefined) foodBar(x, y - 40, a.food)
           if (ate) drawFish(c, ate.type, x, y - 25 + Math.sin(progress * 36) * 2, 0.8)
           else if (day.morning[a.id - 1].credit) badge(x, y - 23, '+1', '#16785c')
           else badge(x, y - 23, '!', '#b5443d')

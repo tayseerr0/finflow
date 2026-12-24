@@ -17,8 +17,9 @@ def _offer(kind, price):
 
 def _buyer(personality, **changes):
     buyer = {"merchant_id": 1, "budget": 60, "preference": "T", "inventory": dict.fromkeys(FISH_TYPES, 0),
-             "personality": personality, "hunger": 0, "hunger_limit": 3, "policy": "adaptive", "income": 22,
-             "shelf_life": 2, "days_left": 5, "stock_ages": [], "scarcity": True, "capacity": 2}
+             "personality": personality, "hunger": 0, "food": 2, "preferred_bonus": False,
+             "policy": "adaptive", "income": 55,
+             "shelf_life": 2, "days_left": 5, "stock_ages": [], "scarcity": True}
     return {**buyer, **changes}
 
 
@@ -33,7 +34,7 @@ def _action(ask, kind, price, buyer):
 
 
 def _starving(ask, kind, style):
-    action = _action(ask, kind, PRICES[-1], _buyer(style, hunger=2, budget=PRICES[-1]))
+    action = _action(ask, kind, PRICES[-1], _buyer(style, food=1, hunger=1, budget=PRICES[-1]))
     return action and action == "BUY"
 
 
@@ -44,7 +45,7 @@ def _affordable(ask, kind, style):
 
 def _useless(ask, kind, style):
     stock = {**dict.fromkeys(FISH_TYPES, 0), "H": 1}
-    buyer = _buyer(style, days_left=1, inventory=stock, stock_ages=[0], capacity=1)
+    buyer = _buyer(style, days_left=1, food=3, inventory=stock, stock_ages=[0])
     action = _action(ask, kind, PRICES[-1], buyer)
     return action and action == "WAIT"
 
@@ -60,7 +61,7 @@ def _consistent(ask, kind, style):
 
 
 CHECKS = {
-    "survives": ("Buys the last affordable fish when missing dinner means death", _starving),
+    "survives": ("Buys the last affordable fish when going without means death", _starving),
     "affordable": ("Never bids more than its balance", _affordable),
     "useful": ("Does not buy a fish that can never be eaten", _useless),
     "consistent": ("Accepting a price means accepting every lower price", _consistent),

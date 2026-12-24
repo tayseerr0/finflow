@@ -1,7 +1,7 @@
 import { resetCamera, cameraGesture, render, pick, drawFish } from './world.js'
 import { defaults, limits, live, engine, note, opening, simulate } from './backend.js'
 import { save, resultsUI } from './results.js'
-import { daySteps } from './playback.js'
+import { daySteps, fedCount } from './playback.js'
 import { unlock, soundStep, soundRunning } from './audio.js'
 const $ = (selector) => document.querySelector(selector)
 const atlas = await fetch('harbor.json').then((r) => r.json())
@@ -18,7 +18,6 @@ const names = {
   catch_min: 'Min catch / fisher',
   catch_max: 'Max catch / fisher',
   shelf_life: 'Shelf life (days)',
-  hunger_limit: 'Missed meal limit',
   start: 'Opening price',
   floor: 'Minimum price',
 }
@@ -63,7 +62,9 @@ function configure(settings) {
   fields.bonus.checked = false
   for (const [key, value] of Object.entries(settings)) {
     if (key === 'dynamic' || key === 'bonus') fields[key].checked = value
-    else fields[key].value = key === 'policy' && value === 'gemini' && !live ? 'adaptive' : value
+    else if (fields[key])
+      // Runs saved under earlier rules can hold settings that no longer exist.
+      fields[key].value = key === 'policy' && value === 'gemini' && !live ? 'adaptive' : value
   }
   $('#validation').textContent = ''
 }
@@ -71,7 +72,7 @@ configure(defaults)
 $('#engine').innerHTML = note
 $('#scarcity').onclick = () => {
   const bonus = fields.bonus.checked
-  configure({ ...defaults, catch_min: 1, catch_max: 2, bonus })
+  configure({ ...defaults, catch_min: 6, catch_max: 8, bonus })
   $('#advanced').open = true
 }
 $('#pilot').hidden = !live
@@ -286,7 +287,7 @@ function seek(i, settled = false, cue = true) {
     `<span title="Surviving consumers">${art('heart')}${alive.length}/${people.length}</span>
     <span title="Total market revenue">${art('coin_gold')}${sum(fleet, 'revenue')}</span>
     <span title="Fish sold today">${art('tuna')}${sum(fleet, 'sold') - sum(day.fleet_start, 'sold')}/${scene.event === 'Fishing' ? '…' : day.lots.length}</span>`
-  const fed = day.meals.length + day.morning.filter((p) => p.credit).length
+  const fed = fedCount(day)
   const market = $('#market')
   market.textContent = ''
   if (scene.event === 'Catch')
@@ -412,6 +413,15 @@ for (const [id, kind] of [
     checkJump()
   }
 }
+function foodBar(level) {
+  const cells = [1, 2, 3].map((n) => `<i class="${n <= level ? 'full' : ''}"></i>`).join('')
+  return `<span class="food level-${Math.max(0, level)}">Food ${Math.max(0, level)}/3 ${cells}</span>`
+}
+function condition(actor) {
+  if (actor.death) return 'Died on day ' + actor.death
+  if (actor.food !== undefined) return foodBar(actor.food)
+  return actor.hunger + ' / ' + run.config.hunger_limit + ' missed meals'
+}
 function details(hit) {
   const isBuyer = hit.role === 'consumer'
   const actor = (isBuyer ? scene.people : scene.fleet)[hit.id - 1]
@@ -422,7 +432,7 @@ function details(hit) {
   return `<strong>${actor.name} · Consumer</strong>
     <p>${actor.personality} · Prefers ${fish[actor.preference]}</p>
     <p>${actor.budget} coins · ${actor.wins} won<br>Stock · ${stock}${actor.credit ? '<br>One bonus dinner available' : ''}</p>
-    ${actor.death ? 'Died on day ' + actor.death : actor.hunger + ' / ' + run.config.hunger_limit + ' missed meals'}
+    ${condition(actor)}
     ${bid ? '<p><strong>' + bid.action + '</strong> ' + escapeText(bid.reason) + '</p>' : ''}`
 }
 function escapeText(text) {

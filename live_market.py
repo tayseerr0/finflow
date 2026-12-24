@@ -5,11 +5,12 @@ from time import monotonic, sleep
 
 from gemini_reasoning import AUCTION_INSTRUCTIONS, decide_with_gemini
 
-SURVIVAL = """Your first goal is to stay alive. Each night you eat one fish, oldest first.
-A meal resets hunger to zero. Missing a meal raises hunger by one and reaching hunger_limit
-kills you permanently. You earn income every morning. Stock expires after shelf_life nights
-including today. Prefer your favorite fish when you can, and avoid wasting food or money.
-There are days_left days including today. If the price exceeds your budget, WAIT."""
+SURVIVAL = """Your first goal is to stay alive. Your food level runs from 0 to 3. Each evening it
+falls by 2, then you eat fish until it is back to 2. Fish that would spoil tonight can raise it
+to 3. Each fish restores 1, or 2 for your preferred species when preferred_bonus is true. A level
+below zero after eating kills you permanently. You earn income every morning. Stock expires after
+shelf_life nights including today. Prefer your favorite fish when you can, and avoid wasting food
+or money. There are days_left days including today. If the price exceeds your budget, WAIT."""
 
 # Keep the auction protocol, merchant tendencies and structured output contract.
 INSTRUCTIONS = "\n\n".join(SURVIVAL if p.startswith("Try to obtain") else p
@@ -49,9 +50,5 @@ class LiveMarket:
             self.remaining -= 1
 
     def decide(self, offer, buyer):
-        rules = INSTRUCTIONS
-        if buyer.get("preferred_bonus"):
-            rules += (" Eating a preferred fish also covers the following night's dinner. "
-                      "If meal_credit is true, tonight is covered without consuming inventory.")
         return decide_with_gemini(offer, buyer, api_key=self.key, pace=self.pace,
-                                  instructions=rules)
+                                  instructions=INSTRUCTIONS)

@@ -9,13 +9,13 @@ from urllib.error import HTTPError
 from daily_plans import PLAN_SCHEMA, apply_plan, daily, plan_with_gemini, rule_planner, valid_plan
 from decision_checks import ask_rule, score
 from economy import Settings, simulate
-from experiment import SCARCITY, compare_plan, gini, hungriest_first, mixed, outcome, report, run, same_as_langgraph, varied, wilson
+from experiment import SCARCITY, compare_plan, gini, mixed, outcome, report, run, same_as_langgraph, shared_catch, varied, wilson
 from langgraph_auction import run_auction
 from local_auction import run_local_auction
 from strategies import population, rules
 
-PLAN = {"limits": {"H": 30, "S": 0, "T": 40}, "spare_limits": {"H": 0, "S": 0, "T": 15},
-        "max_stock": 2, "reason": "Tuna first."}
+PLAN = {"urgent_limits": {"H": 30, "S": 0, "T": 40}, "limits": {"H": 0, "S": 0, "T": 15},
+        "enough_food": 4, "reason": "Tuna first."}
 
 
 def reply(answer):
@@ -61,7 +61,7 @@ class ExperimentTests(unittest.TestCase):
         bidders = {bid["id"] for day in days for lot in day["lots"] for bids in lot["rounds"]
                    for bid in bids if bid["action"] == "BUY"}
         self.assertEqual(set(range(1, 13)) - bidders, {3})
-        self.assertEqual(days[-1]["people"][2]["death"], SCARCITY.hunger_limit)
+        self.assertEqual(days[-1]["people"][2]["death"], 2)
 
     def test_whole_population_can_be_replaced(self):
         everyone = mixed((SCARCITY, "adaptive", "grabber", 12))
@@ -83,13 +83,13 @@ class ExperimentTests(unittest.TestCase):
         self.assertAlmostEqual(result["coins"] * result["alive"],
                                sum(p["budget"] for p in people if p["death"] is None))
 
-    def test_hungriest_first_reference(self):
+    def test_shared_catch_reference(self):
         none = Settings(catch_min=0, catch_max=0)
-        self.assertEqual(hungriest_first(none), 0)
-        # Four fish a day feed twelve consumers in turn when two missed meals are survivable.
-        four = Settings(fishers=2, catch_min=2, catch_max=2)
-        self.assertEqual(hungriest_first(four), 12)
-        self.assertLess(hungriest_first(replace(four, fishers=1)), 12)
+        self.assertEqual(shared_catch(none), 0)
+        # Two fish each per night keep everyone fed. One fewer in total still does for ten days.
+        self.assertEqual(shared_catch(Settings(fishers=2, catch_min=12, catch_max=12)), 12)
+        # Eleven a night can never feed more than five people for long.
+        self.assertEqual(shared_catch(Settings(fishers=1, catch_min=11, catch_max=11, days=30)), 5)
 
     def test_wilson_interval_stays_in_range(self):
         self.assertEqual(wilson(10, 10)[1], 1)
@@ -110,24 +110,26 @@ class DailyPlanTests(unittest.TestCase):
                     self.assertTrue(compare_plan((varied(number), name))[0])
 
     def test_plan_reduces_replies(self):
-        self.assertEqual(compare_plan((Settings(), "adaptive")), (True, 4788, 120))
+        self.assertEqual(compare_plan((Settings(), "adaptive")), (True, 6180, 120))
 
     def test_plan_is_applied_by_stock_and_budget(self):
-        def act(kind, price, stock=0, budget=100, **changes):
+        def act(kind, price, food=1, stock=0, budget=100, **changes):
             return apply_plan({**PLAN, "status": "llm", **changes}, {"product_type": kind, "price": price},
-                              {"inventory": {"H": stock, "S": 0, "T": 0}, "budget": budget})["action"]
+                              {"inventory": {"H": stock, "S": 0, "T": 0}, "budget": budget, "food": food,
+                               "preference": "T", "preferred_bonus": False})["action"]
         self.assertEqual(act("H", 30), "BUY")
         self.assertEqual(act("H", 31), "WAIT")
         self.assertEqual(act("S", 1), "WAIT")
         self.assertEqual(act("T", 40, budget=39), "WAIT")
         self.assertEqual(act("T", 16, stock=1), "WAIT")
         self.assertEqual(act("T", 15, stock=1), "BUY")
-        self.assertEqual(act("T", 15, stock=2), "WAIT")
+        self.assertEqual(act("T", 15, stock=3), "WAIT")
+        self.assertEqual(act("T", 16, food=2), "WAIT")
 
     def test_contract_rejects_malformed_plans(self):
         self.assertEqual(valid_plan(PLAN), PLAN)
-        for change in ({"max_stock": -1}, {"max_stock": True}, {"reason": " "}, {"limits": {"H": 1, "S": 1}},
-                       {"limits": {"H": 1.5, "S": 1, "T": 1}}, {"spare_limits": None}, {"extra": 1}):
+        for change in ({"enough_food": -1}, {"enough_food": True}, {"reason": " "}, {"urgent_limits": {"H": 1, "S": 1}},
+                       {"limits": {"H": 1.5, "S": 1, "T": 1}}, {"limits": None}, {"extra": 1}):
             self.assertIsNone(valid_plan({**PLAN, **change}), change)
         self.assertIsNone(valid_plan([]))
 
