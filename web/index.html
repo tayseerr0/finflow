@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FinFlow 2.0 · Harbor simulation</title>
+    <link rel="icon" href="fish.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <canvas id="island" aria-label="Animated fish market island"></canvas>
+    <main id="setup">
+      <div class="brand">
+        <h1>FinFlow<span>2.0</span></h1>
+      </div>
+      <form class="panel" id="settings">
+        <h2>
+          New simulation
+          <button
+            type="button"
+            class="icon"
+            id="reset"
+            title="Restore defaults"
+            aria-label="Restore defaults"
+          >
+            ↺
+          </button>
+        </h2>
+        <section>
+          <label class="stack"
+            >LangGraph strategy
+            <select name="policy">
+              <option value="adaptive">Adaptive survival</option>
+              <option value="frugal">Frugal bidding</option>
+              <option value="baseline">Original collection policy</option>
+            </select>
+          </label>
+          <div id="primary"></div>
+          <div class="presets">
+            <button type="button" id="scarcity">Scarcity</button>
+            <button type="button" id="pilot" hidden>Gemini demo</button>
+          </div>
+          <label><input type="checkbox" name="bonus" /> Preferred fish feeds two nights</label>
+          <details id="advanced">
+            <summary>Economic settings</summary>
+            <div id="economy"></div>
+            <label><input type="checkbox" name="dynamic" /> Adjust opening prices daily</label>
+          </details>
+          <label class="seed"
+            >Random seed
+            <span
+              ><input type="number" name="seed" required /><button
+                type="button"
+                id="shuffle"
+                class="icon"
+                title="Randomize seed"
+                aria-label="Randomize seed"
+              >
+                ⚄
+              </button></span
+            ></label
+          >
+          <p id="validation" role="alert"></p>
+          <button id="launch" class="primary" type="submit">
+            <i class="play"></i> Start simulation
+          </button>
+          <button id="history" type="button" hidden>Run history</button>
+        </section>
+      </form>
+    </main>
+
+    <div id="game" hidden>
+      <header>
+        <button id="home" title="Back to setup" aria-label="Back to setup">FinFlow</button>
+        <div id="phase" class="hud"></div>
+        <div id="resources" class="hud"></div>
+        <button id="stats">Results</button>
+      </header>
+      <div id="market" class="hud" hidden></div>
+      <div id="progress" role="status"></div>
+      <div class="controls hud">
+        <button id="pause" aria-label="Pause">Ⅱ</button>
+        <select id="speed" aria-label="Playback speed">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="5">5×</option>
+          <option value="10">10×</option>
+        </select>
+        <button id="back" aria-label="Previous Step" title="Previous Step (←)">
+          ◀ <span>Previous</span>
+        </button>
+        <button id="next" aria-label="Next Step" title="Next Step (→)">Next step ▶</button>
+        <button id="lot">Next lot</button>
+        <button id="tomorrow">Next day</button>
+        <button id="finish">Finish</button>
+        <details id="sound">
+          <summary aria-label="Sound settings" title="Sound settings">Sound</summary>
+          <div class="hud">
+            <label>Ambience<input id="ambience" type="range" min="0" max="100" value="85" /></label>
+            <label>Effects<input id="effects" type="range" min="0" max="100" value="85" /></label>
+          </div>
+        </details>
+        <input id="seek" type="range" min="0" value="0" max="0" aria-label="Seek computed events" />
+      </div>
+      <button id="unfollow" hidden>Return to overview</button>
+      <div id="tooltip" hidden></div>
+      <aside id="inspector" class="hud" hidden></aside>
+    </div>
+    <dialog id="modal" class="panel"><div id="content"></div></dialog>
+  </body>
+</html>

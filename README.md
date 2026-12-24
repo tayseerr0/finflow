@@ -1,0 +1,88 @@
+# FinFlow
+
+[![CI](https://github.com/tayseerr0/finflow/actions/workflows/ci.yml/badge.svg)](https://github.com/tayseerr0/finflow/actions/workflows/ci.yml)
+
+A multi-agent island economy where LangGraph agents compete in Dutch auctions, manage money and food, and can starve. Every seeded local run can be replayed step by step in the browser.
+
+![A Dutch auction in progress, with each consumer showing a buy or wait decision](previews/auction.png)
+
+[Harbor view](previews/harbor.png) · [Results view](previews/results.png)
+
+## Highlights
+
+- **Agent orchestration:** a LangGraph graph broadcasts each price, sends every merchant an isolated snapshot, and joins the replies before resolving the round.
+- **Settlement the model cannot override:** agents only advise. Code rejects stale, duplicate or unaffordable bids and breaks ties with a dedicated seed.
+- **Measured LLM reliability:** across 100 decisions, one retry raised usable responses from 82 to 96. See the [Gemini evaluation](GEMINI_RESULTS.md).
+- **Streaming API:** FastAPI sends each simulated day as it is computed, limits concurrent runs and frees the slot when a browser leaves.
+- **Controlled cost:** live calls are off by default, paced, capped by a request budget and logged per attempt.
+- **Tested offline:** CI runs the suite on Python 3.10 and 3.13 with simulated model replies, then runs a simulation inside the Docker image.
+
+## How a round works
+
+```mermaid
+flowchart LR
+    A[Announce fish and price] --> B[Send a snapshot to each merchant]
+    B --> C1[Merchant 1]
+    B --> C2[Merchant 2]
+    B --> C3[Merchant n]
+    C1 --> D[Validate bids and resolve]
+    C2 --> D
+    C3 --> D
+    D -->|winner| E[Settle payment and stock]
+    D -->|no bid| F[Lower price or discard at floor]
+    F --> B
+    E --> A
+```
+
+## Run it
+
+With Docker:
+
+```sh
+docker build -t finflow .
+docker run --rm -p 127.0.0.1:8787:8787 finflow
+```
+
+With Python 3.10 or later:
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python serve.py
+```
+
+Then open http://127.0.0.1:8787. On Windows, double-click **Run FinFlow.cmd** instead.
+
+For a quick demonstration, choose **Scarcity** and compare a run with and without the preferred-meal bonus. The [guide](docs/guide.md) covers the controls, the economic rules, the logs and the optional Gemini mode, which consumes provider quota.
+
+A server reached under another host name must list that name in `FINFLOW_ALLOWED_HOSTS`. It listens on `PORT`, 8787 by default.
+
+## Tests
+
+```sh
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
+
+## Code guide
+
+| File | Role |
+|---|---|
+| `langgraph_auction.py`, `auction_scenario.py` | Auction graph and its state |
+| `auction_resolver.py` | Bid validation and seeded tie-breaking |
+| `economy.py` | Multi-day economy, hunger, spoilage and prices |
+| `shared_reasoning.py` | Deterministic collection policy |
+| `gemini_reasoning.py`, `live_market.py` | Gemini adapter, pacing and request budget |
+| `api.py`, `serve.py` | FastAPI application and launcher |
+| `web/` | Canvas interface, no build step |
+| `tools/` | Scripts that draw the sprites and synthesise the sounds |
+
+## Limitations
+
+- A seed reproduces local policies, not live Gemini replies.
+- The reliability figures come from 100 decisions in two runs on one model.
+- Runs are stored in the browser only. The server keeps no history.
+
+## Credits
+
+Built by Tayseer Samara. The LangGraph auction and Gemini adapter began in FinFlow 1.0, a university project built with a teammate. The teammate's separate osBrain implementation is not part of this repository. See the [artwork, sound and font credits](web/CREDITS.md).

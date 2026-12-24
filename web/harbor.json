@@ -1,0 +1,482 @@
+{
+ "town": [
+  0,
+  0,
+  192,
+  176
+ ],
+ "tuna": [
+  192,
+  0,
+  16,
+  16
+ ],
+ "house_large_red": [
+  208,
+  0,
+  68,
+  66
+ ],
+ "house_large_blue": [
+  276,
+  0,
+  68,
+  66
+ ],
+ "house_small_green": [
+  344,
+  0,
+  52,
+  62
+ ],
+ "house_small_blue": [
+  396,
+  0,
+  52,
+  62
+ ],
+ "house_small_red": [
+  448,
+  0,
+  52,
+  62
+ ],
+ "inn": [
+  500,
+  0,
+  94,
+  102
+ ],
+ "windmill_anim": [
+  0,
+  176,
+  688,
+  114
+ ],
+ "tree_apple": [
+  688,
+  176,
+  44,
+  57
+ ],
+ "tree_oak_large": [
+  732,
+  176,
+  48,
+  62
+ ],
+ "tree_pine": [
+  780,
+  176,
+  30,
+  54
+ ],
+ "tree_round_blossom": [
+  810,
+  176,
+  40,
+  52
+ ],
+ "bush_flowers_pink": [
+  850,
+  176,
+  22,
+  16
+ ],
+ "bush_berries": [
+  872,
+  176,
+  20,
+  16
+ ],
+ "flowers_mixed": [
+  892,
+  176,
+  16,
+  14
+ ],
+ "rock_large": [
+  908,
+  176,
+  22,
+  16
+ ],
+ "fence_h": [
+  930,
+  176,
+  16,
+  16
+ ],
+ "flower_pot_red": [
+  946,
+  176,
+  10,
+  14
+ ],
+ "bench": [
+  956,
+  176,
+  30,
+  16
+ ],
+ "crate": [
+  986,
+  176,
+  16,
+  18
+ ],
+ "barrel": [
+  1002,
+  176,
+  14,
+  18
+ ],
+ "fishing_boat": [
+  0,
+  290,
+  16,
+  16
+ ],
+ "pier_post": [
+  16,
+  290,
+  16,
+  16
+ ],
+ "rope_fence": [
+  32,
+  290,
+  16,
+  16
+ ],
+ "buoy_red": [
+  48,
+  290,
+  16,
+  16
+ ],
+ "seagull": [
+  64,
+  290,
+  16,
+  16
+ ],
+ "coin_gold": [
+  80,
+  290,
+  16,
+  16
+ ],
+ "heart": [
+  96,
+  290,
+  16,
+  16
+ ],
+ "goods_fish": [
+  112,
+  290,
+  16,
+  16
+ ],
+ "stall_counter": [
+  128,
+  290,
+  16,
+  16
+ ],
+ "canopy_stripe": [
+  144,
+  290,
+  16,
+  16
+ ],
+ "lantern_post": [
+  160,
+  290,
+  16,
+  16
+ ],
+ "water_deep": [
+  176,
+  290,
+  16,
+  16
+ ],
+ "water_shallow": [
+  192,
+  290,
+  16,
+  16
+ ],
+ "water_wave": [
+  208,
+  290,
+  16,
+  16
+ ],
+ "planks_center": [
+  224,
+  290,
+  16,
+  16
+ ],
+ "planks_bottom": [
+  240,
+  290,
+  16,
+  16
+ ],
+ "sand_center": [
+  256,
+  290,
+  16,
+  16
+ ],
+ "merchant_walk_down": [
+  272,
+  290,
+  144,
+  32
+ ],
+ "merchant_walk_up": [
+  416,
+  290,
+  144,
+  32
+ ],
+ "merchant_walk_left": [
+  560,
+  290,
+  144,
+  32
+ ],
+ "merchant_idle_down": [
+  704,
+  290,
+  96,
+  32
+ ],
+ "fisherman_walk_down": [
+  800,
+  290,
+  144,
+  32
+ ],
+ "fisherman_walk_up": [
+  0,
+  322,
+  144,
+  32
+ ],
+ "fisherman_walk_left": [
+  144,
+  322,
+  144,
+  32
+ ],
+ "fisherman_idle_down": [
+  288,
+  322,
+  96,
+  32
+ ],
+ "fisherman_fish_left": [
+  384,
+  322,
+  288,
+  32
+ ],
+ "villager_walk_down": [
+  672,
+  322,
+  144,
+  32
+ ],
+ "villager_walk_up": [
+  816,
+  322,
+  144,
+  32
+ ],
+ "villager_walk_left": [
+  0,
+  354,
+  144,
+  32
+ ],
+ "villager_idle_down": [
+  144,
+  354,
+  96,
+  32
+ ],
+ "farmer_walk_down": [
+  240,
+  354,
+  144,
+  32
+ ],
+ "farmer_walk_up": [
+  384,
+  354,
+  144,
+  32
+ ],
+ "farmer_walk_left": [
+  528,
+  354,
+  144,
+  32
+ ],
+ "farmer_idle_down": [
+  672,
+  354,
+  96,
+  32
+ ],
+ "bard_walk_down": [
+  768,
+  354,
+  144,
+  32
+ ],
+ "bard_walk_up": [
+  0,
+  386,
+  144,
+  32
+ ],
+ "bard_walk_left": [
+  144,
+  386,
+  144,
+  32
+ ],
+ "bard_idle_down": [
+  288,
+  386,
+  96,
+  32
+ ],
+ "innkeeper_walk_down": [
+  384,
+  386,
+  144,
+  32
+ ],
+ "innkeeper_walk_up": [
+  528,
+  386,
+  144,
+  32
+ ],
+ "innkeeper_walk_left": [
+  672,
+  386,
+  144,
+  32
+ ],
+ "innkeeper_idle_down": [
+  816,
+  386,
+  96,
+  32
+ ],
+ "elder_walk_down": [
+  0,
+  418,
+  144,
+  32
+ ],
+ "elder_walk_up": [
+  144,
+  418,
+  144,
+  32
+ ],
+ "elder_walk_left": [
+  288,
+  418,
+  144,
+  32
+ ],
+ "elder_idle_down": [
+  432,
+  418,
+  96,
+  32
+ ],
+ "priestess_walk_down": [
+  528,
+  418,
+  144,
+  32
+ ],
+ "priestess_walk_up": [
+  672,
+  418,
+  144,
+  32
+ ],
+ "priestess_walk_left": [
+  816,
+  418,
+  144,
+  32
+ ],
+ "priestess_idle_down": [
+  0,
+  450,
+  96,
+  32
+ ],
+ "hero_walk_down": [
+  96,
+  450,
+  144,
+  32
+ ],
+ "hero_walk_up": [
+  240,
+  450,
+  144,
+  32
+ ],
+ "hero_walk_left": [
+  384,
+  450,
+  144,
+  32
+ ],
+ "hero_idle_down": [
+  528,
+  450,
+  96,
+  32
+ ],
+ "blacksmith_walk_down": [
+  624,
+  450,
+  144,
+  32
+ ],
+ "blacksmith_walk_up": [
+  768,
+  450,
+  144,
+  32
+ ],
+ "blacksmith_walk_left": [
+  0,
+  482,
+  144,
+  32
+ ],
+ "blacksmith_idle_down": [
+  144,
+  482,
+  96,
+  32
+ ]
+}

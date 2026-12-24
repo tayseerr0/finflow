@@ -1,0 +1,4 @@
+fastapi==0.162.5
+langgraph==1.2.25
+langsmith==0.14.17
+uvicorn==0.54.0

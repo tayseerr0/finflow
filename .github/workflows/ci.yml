@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t finflow .
+      - run: docker run -d --name finflow -p 8787:8787 finflow
+      - name: Run a simulation in the container
+        run: |
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8787/healthz
+          curl --fail --silent --json '{"days": 2}' http://127.0.0.1:8787/simulate | tail -n 1 | grep seconds
+      - if: failure()
+        run: docker logs finflow
