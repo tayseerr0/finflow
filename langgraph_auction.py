@@ -168,10 +168,8 @@ def finish_auction(state: AuctionState) -> dict:
     return update
 
 
-def run_auction(
-    initial_state: AuctionState, *, tie_seed: int, reasoner: Reasoner | None = None,
-) -> AuctionState:
-    """Run a fresh auction with an independent, reproducible tie stream."""
+def validate_schedule(initial_state: AuctionState) -> None:
+    """Reject repeated products and price ladders that do not fall."""
     seen = set()
     for fish in initial_state["remaining_fish"]:
         product = fish["product_id"]
@@ -182,6 +180,13 @@ def run_auction(
         if (not prices or any(type(p) is not int or p <= 0 for p in prices)
                 or any(a <= b for a, b in zip(prices, prices[1:]))):
             raise ValueError("Prices must be positive integers in descending order")
+
+
+def run_auction(
+    initial_state: AuctionState, *, tie_seed: int, reasoner: Reasoner | None = None,
+) -> AuctionState:
+    """Run a fresh auction with an independent, reproducible tie stream."""
+    validate_schedule(initial_state)
     rng = Random(tie_seed)
     if reasoner is None:
         reasoner = decide

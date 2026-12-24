@@ -1,0 +1,218 @@
+"""Run the offline experiments over many seeds and print the tables as Markdown. No model calls."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+from functools import partial
+from math import sqrt
+from pathlib import Path
+from random import Random
+from statistics import fmean, stdev
+
+from daily_plans import daily, rule_planner
+from decision_checks import CHECKS, ask_rule, score
+from economy import FISH_TYPES, Settings, market, simulate
+from local_auction import run_local_auction
+from strategies import population, rules
+
+DEFAULT = Settings()
+SCARCITY = replace(DEFAULT, catch_min=1, catch_max=2)
+RULES = {"adaptive": "Adaptive survival", "frugal": "Frugal bidding", "collection": "Original collection",
+         "grabber": "Grabber", "random": "Random bidding"}
+SUPPLIES = ((1, 1), (1, 2), (1, 3), (2, 3), (2, 4))
+
+
+def seeds(count):
+    # Tie streams use seed + day, so nearby seeds would share them. Runs last at most 30 days.
+    return [100 * number for number in range(1, count + 1)]
+
+
+def run(config, agents):
+    """Return the days of one local run."""
+    return list(simulate(config, auction=run_local_auction, agents=agents))
+
+
+def outcome(days, members=()):
+    """Summarise the final day, and how many of the listed consumers survived."""
+    people = days[-1]["people"]
+    alive = {person["id"] for person in people if person["death"] is None}
+    return {"alive": len(alive), "members": len(alive & set(members)),
+            "meals": sum(person["meals"] for person in people),
+            "price": sum(person["spent"] for person in people) / max(1, sum(p["wins"] for p in people))}
+
+
+def mixed(task):
+    """Run one market where chosen consumers follow another rule. The seed picks who they are."""
+    config, default, other, count = task
+    available = rules(config.seed)
+    ids = Random(f"members/{config.seed}").sample(range(1, config.consumers + 1), count)
+    agents = population(available[default], dict.fromkeys(ids, available[other]))
+    return outcome(run(config, agents), ids)
+
+
+def hungriest_first(config):
+    """Count survivors if each day's catch fed the hungriest, ignoring money and storage."""
+    hunger = [0] * config.consumers
+    for day in range(1, config.days + 1):
+        _, catches = market(config, day, [], dict.fromkeys(FISH_TYPES, config.start), 1)
+        hunger.sort(reverse=True)
+        fed = min(sum(catches), len(hunger))
+        hunger = [0] * fed + [h + 1 for h in hunger[fed:] if h + 1 < config.hunger_limit]
+    return len(hunger)
+
+
+def decisions(days):
+    """Count replies for one answer per price, and for one plan per consumer per day."""
+    return (sum(len(bids) for day in days for lot in day["lots"] for bids in lot["rounds"]),
+            sum(person["death"] is None for day in days if day["lots"] for person in day["morning"]))
+
+
+def compare_plan(task):
+    """Check that daily plans give the same run as the rule they came from."""
+    config, name = task
+    rule = rules(config.seed)[name]
+    direct, planned = run(config, population(rule)), run(config, daily(rule_planner(rule)))
+    sales = [[(lot["product"], lot["winner"], lot["price"]) for day in days for lot in day["lots"]]
+             for days in (direct, planned)]
+    same = sales[0] == sales[1] and direct[-1]["people"] == planned[-1]["people"]
+    return same, *decisions(direct)
+
+
+def same_as_langgraph(number):
+    """Run one varied configuration on both engines and compare every recorded detail."""
+    config = varied(number)
+    name = list(RULES)[number % len(RULES)]
+    agents = population(rules(config.seed)[name])
+    return run(config, agents) == list(simulate(config, agents=agents))
+
+
+def varied(number):
+    """Return a varied configuration for equivalence checks."""
+    rng = Random(f"varied/{number}")
+    low = rng.randint(0, 3)
+    return Settings(fishers=rng.randint(1, 4), consumers=rng.randint(1, 14), days=rng.randint(3, 10),
+                    cash=rng.randint(0, 120), income=rng.randint(5, 50), catch_min=low,
+                    catch_max=low + rng.randint(0, 4), shelf_life=rng.randint(1, 4),
+                    hunger_limit=rng.randint(1, 4), seed=rng.randint(0, 999999),
+                    dynamic=rng.random() < 0.7, bonus=rng.random() < 0.5)
+
+
+def interval(values):
+    """Mean and the half-width of its normal 95% interval."""
+    return fmean(values), 1.96 * stdev(values) / sqrt(len(values)) if len(values) > 1 else 0.0
+
+
+def wilson(successes, count):
+    """95% interval for a proportion. It stays within 0 and 1 near the edges."""
+    z, share = 1.96, successes / count
+    centre = (share + z * z / (2 * count)) / (1 + z * z / count)
+    half = z * sqrt(share * (1 - share) / count + z * z / (4 * count * count)) / (1 + z * z / count)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def table(headers, rows):
+    lines = [headers, ["---"] * len(headers), *rows]
+    return "\n".join("| " + " | ".join(map(str, line)) + " |" for line in lines) + "\n"
+
+
+def mean_text(values, digits=1):
+    mean, half = interval(values)
+    return f"{mean:.{digits}f} ± {half:.{digits}f}"
+
+
+def share_text(successes, count):
+    low, high = wilson(successes, count)
+    return f"{successes / count:.0%} ({low:.0%} to {high:.0%})"
+
+
+def report(count, workers):
+    """Return every table as Markdown. The same count always gives the same text."""
+    sample = seeds(count)
+    with ProcessPoolExecutor(workers) as pool:
+        each = partial(pool.map, chunksize=10)
+
+        def spread(config, default, other, members):
+            return list(each(mixed, [(replace(config, seed=s), default, other, members) for s in sample]))
+
+        parts = ["# Experiment tables\n", f"Generated by `python experiment.py --seeds {count}`. "
+                 f"{count} seeds per row, 12 consumers, 3 fishermen and 10 days. No model calls. "
+                 "Ranges are 95% intervals.\n"]
+        everyone = {}
+        for title, config in (("Default supply (2 to 6 fish per fisherman)", DEFAULT),
+                              ("Scarcity (1 to 2 fish per fisherman)", SCARCITY)):
+            rows = []
+            for name, label in RULES.items():
+                runs = everyone[config, name] = spread(config, name, name, 0)
+                gaps = [a["alive"] - b["alive"] for a, b in zip(runs, everyone[config, "adaptive"])]
+                rows.append([label, mean_text([r["alive"] for r in runs]),
+                             "" if name == "adaptive" else mean_text(gaps),
+                             mean_text([r["meals"] for r in runs]), mean_text([r["price"] for r in runs])])
+            parts += [f"## Everyone follows one rule: {title}\n",
+                      table(["Rule", "Survivors of 12", "Same-seed difference from adaptive",
+                             "Meals", "Mean price"], rows)]
+        best = list(each(hungriest_first, [replace(SCARCITY, seed=s) for s in sample]))
+        parts.append(f"Feeding the hungriest first would keep {mean_text(best)} alive under Scarcity. "
+                     "This reference ignores money and storage, and is not a proven maximum.\n")
+
+        rows = [[label, share_text(sum(r["members"] for r in spread(SCARCITY, "adaptive", name, 1)), count)]
+                for name, label in RULES.items()]
+        parts += ["## One consumer among 11 adaptive ones, Scarcity\n",
+                  table(["Its rule", "Its survival"], rows)]
+
+        rows = []
+        for members in range(DEFAULT.consumers + 1):
+            runs = spread(SCARCITY, "adaptive", "grabber", members)
+            grabbers = sum(r["members"] for r in runs)
+            others = sum(r["alive"] for r in runs) - grabbers
+            rows.append([members, mean_text([r["alive"] for r in runs]),
+                         f"{grabbers / (members * count):.0%}" if members else "",
+                         f"{others / ((12 - members) * count):.0%}" if members < 12 else ""])
+        parts += ["## More grabbers among adaptive consumers, Scarcity\n",
+                  table(["Grabbers", "Survivors of 12", "Grabbers alive", "Adaptive alive"], rows)]
+
+        rows = []
+        for low, high in SUPPLIES:
+            for limit in (2, 3, 4):
+                config = replace(DEFAULT, catch_min=low, catch_max=high, hunger_limit=limit)
+                none, lone, full = (spread(config, "adaptive", "grabber", n) for n in (0, 1, 12))
+                rows.append([f"{low} to {high}", limit, mean_text([r["alive"] for r in none]),
+                             mean_text([r["alive"] for r in full]),
+                             f"{sum(r['alive'] for r in none) / (12 * count):.0%}",
+                             share_text(sum(r["members"] for r in lone), count)])
+        parts += ["## Does the conflict depend on supply?\n",
+                  table(["Catch per fisherman", "Missed meals that cause death", "Survivors, all adaptive",
+                         "Survivors, all grabbers", "Survival of an adaptive consumer",
+                         "Survival of a lone grabber"], rows)]
+
+        rows = []
+        for name in ("adaptive", "frugal"):
+            checked = list(each(compare_plan, [(varied(n), name) for n in range(count)]))
+            _, prices, plans = compare_plan((DEFAULT, name))
+            rows.append([RULES[name], f"{sum(c[0] for c in checked)} of {count}", f"{prices:,}", plans])
+        matches = sum(each(same_as_langgraph, range(count)))
+    parts += ["## Engine check\n", f"The plain loop used here and the app's LangGraph engine gave identical "
+              f"records in {matches} of {count} varied runs.\n"]
+    parts += ["## One daily plan instead of one reply per price\n",
+              table(["Rule", "Identical runs, varied settings", "Replies in the default run", "Plans instead"], rows)]
+    rows = [[RULES[name], *(f"{result['passed']} of {sum(result.values())}"
+                            for result in score(ask_rule(rule)).values())] for name, rule in rules(1).items() if name != "random"]
+    parts += ["## Decision checks\n", table(["Rule", *(text for text, _ in CHECKS.values())], rows)]
+    return "\n".join(parts)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seeds", type=int, default=300, help="Runs per table row")
+    parser.add_argument("--workers", type=int, help="Processes, one per CPU by default")
+    parser.add_argument("--output", type=Path, help="Write the tables to this file instead of the terminal")
+    args = parser.parse_args()
+    if not 1 <= args.seeds <= 9999:
+        parser.error("--seeds must be from 1 to 9999")
+    text = report(args.seeds, args.workers)
+    if args.output:
+        args.output.write_text(text, encoding="utf-8", newline="\n")
+    else:
+        print(text)
+
+
+if __name__ == "__main__":
+    main()

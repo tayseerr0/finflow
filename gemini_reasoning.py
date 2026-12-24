@@ -72,7 +72,28 @@ def decide_with_gemini(
         **merchant_state,
         "missing_types": [kind for kind in FISH_TYPES if not inventory.get(kind, 0)],
     }
-    prompt = json.dumps({"offer": dict(offer), "merchant_state": snapshot})
+    return request_gemini(
+        {"offer": dict(offer), "merchant_state": snapshot}, _parse_decision,
+        instructions=instructions, schema=AUCTION_SCHEMA, api_key=api_key, timeout=timeout, pace=pace,
+    )
+
+
+def request_gemini(
+    content: Mapping[str, object],
+    parse: Callable[[object], dict | None],
+    *,
+    instructions: str,
+    schema: Mapping[str, object],
+    api_key: str,
+    timeout: float = DEFAULT_REQUEST_TIMEOUT,
+    max_output_tokens: int = 256,
+    pace: Callable[[], None] | None = None,
+) -> dict:
+    """Send one structured request, retry one transient failure and validate the JSON answer.
+
+    parse returns the accepted fields, or None when the answer breaks the contract.
+    """
+    prompt = json.dumps(content)
     request = Request(
         ENDPOINT,
         data=json.dumps({
@@ -80,8 +101,8 @@ def decide_with_gemini(
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "responseJsonSchema": AUCTION_SCHEMA,
-                "maxOutputTokens": 256,
+                "responseJsonSchema": schema,
+                "maxOutputTokens": max_output_tokens,
                 "thinkingConfig": {"thinkingLevel": "MINIMAL"},
             },
         }).encode("utf-8"),
@@ -126,12 +147,12 @@ def decide_with_gemini(
             return {**_wait(*failure), "attempts": attempts}
         sleep(1)
 
-    decision = _parse_response(payload)
+    decision = _parse_response(payload, parse)
     attempts[-1]["status"] = decision["status"]
     return {**decision, "attempts": attempts}
 
 
-def _parse_response(payload) -> Decision:
+def _parse_response(payload, parse: Callable[[object], dict | None]) -> dict:
     try:
         candidate = payload["candidates"][0]
         if candidate["finishReason"] != "STOP":
@@ -139,10 +160,17 @@ def _parse_response(payload) -> Decision:
         text = "".join(
             part["text"] for part in candidate["content"]["parts"] if not part.get("thought")
         )
-        decision = json.loads(text)
+        answer = json.loads(text)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         return _wait("invalid_response", "Gemini did not return a readable decision.")
 
+    accepted = parse(answer)
+    if accepted is None:
+        return _wait("invalid_response", "Gemini returned a decision outside the expected schema.")
+    return {**accepted, "status": "llm"}
+
+
+def _parse_decision(decision) -> dict | None:
     if (
         not isinstance(decision, dict)
         or set(decision) != {"action", "reason", "dialogue"}
@@ -152,5 +180,5 @@ def _parse_response(payload) -> Decision:
         or not isinstance(decision["dialogue"], str)
         or not decision["dialogue"].strip()
     ):
-        return _wait("invalid_response", "Gemini returned a decision outside the expected schema.")
-    return {"action": decision["action"], "reason": decision["reason"].strip(), "dialogue": decision["dialogue"].strip(), "status": "llm"}
+        return None
+    return {"action": decision["action"], "reason": decision["reason"].strip(), "dialogue": decision["dialogue"].strip()}

@@ -64,6 +64,19 @@ A server reached under another host name must list that name in `FINFLOW_ALLOWED
 .venv/bin/python -m pytest -q
 ```
 
+## Offline experiments
+
+Single runs can mislead, so one command repeats each comparison over 300 seeds without any model calls:
+
+```sh
+.venv/bin/python experiment.py
+```
+
+- **Default supply does not separate strategies.** All 12 consumers survive under every rule tested, including random bidding.
+- **Scarcity creates a conflict.** A consumer that buys at any affordable price survives 98% of the time among adaptive ones, against 88% for an adaptive consumer. When all 12 do it, average survivors fall from 10.6 to 7.2.
+
+Read the [method and limits](docs/experiments.md) or the [full tables](docs/experiment-tables.md). How a language model behaves in this conflict has not been measured.
+
 ## Code guide
 
 | File | Role |
@@ -73,6 +86,9 @@ A server reached under another host name must list that name in `FINFLOW_ALLOWED
 | `economy.py` | Multi-day economy, hunger, spoilage and prices |
 | `shared_reasoning.py` | Deterministic collection policy |
 | `gemini_reasoning.py`, `live_market.py` | Gemini adapter, pacing and request budget |
+| `experiment.py`, `strategies.py` | Offline experiments and the rules they compare |
+| `local_auction.py` | Plain-loop engine for experiments, checked against LangGraph |
+| `daily_plans.py`, `decision_checks.py` | One bidding plan per day, and checks for clearly wrong decisions |
 | `api.py`, `serve.py` | FastAPI application and launcher |
 | `web/` | Canvas interface, no build step |
 | `tools/` | Scripts that draw the sprites and synthesise the sounds |
