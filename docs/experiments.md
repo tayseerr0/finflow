@@ -36,13 +36,13 @@ A Dutch auction only asks one real question: at what price do you stop waiting? 
 
 Plans taken from the adaptive and frugal rules reproduce those rules' runs exactly. They need 120 plans in the default run, instead of 6,180 replies for adaptive. This does not show that a language model plans as well as it reacts. That needs a live comparison.
 
-The Gemini and Fireworks versions are tested with simulated replies only. Neither the app nor the experiment command calls them. A failed plan is recorded as no decision for that day, never as a choice to wait.
+The Gemini and Fireworks versions run only in the pilot below. Neither the app nor the experiment command calls them. A failed plan is recorded as no decision for that day, never as a choice to wait.
 
 ## Decision checks
 
 A valid reply can still be a bad decision. `decision_checks.py` counts choices that are wrong under the rules whatever the consumer's style, such as refusing the last affordable fish when going without means death. The original collection policy fails that check in all nine cases, because it was written for a market without hunger.
 
-## Live pilot, not run yet
+## Live pilot
 
 `pilot.py` asks Gemini 3.5 Flash-Lite and DeepSeek V4.1 Flash 1214 (on Fireworks) for a plan in the same 100 Scarcity situations. In half of them the consumer has too little food for tonight. Two unrelated models show whether a behaviour is general or belongs to one of them.
 
@@ -53,14 +53,33 @@ python pilot.py --run fireworks --max-requests 200 # spends quota
 python pilot.py --compare runs/pilot-gemini-*.jsonl runs/pilot-fireworks-*.jsonl
 ```
 
+- **Prompt:** it states the goal and the rules, and gives sums such as today's food supply ready-made. It must not recommend a strategy, or the pilot would measure our advice.
 - **Same conditions:** both models get the same prompt, schema, scenarios, 20-second timeout and single retry. Reasoning is minimal on Gemini and off on Fireworks. Other settings are the provider's defaults.
 - **Limit:** `--max-requests` counts every attempt, including retries. The run stops before it could pass the limit.
-- **Record:** each run saves the model, a fingerprint of the prompt and scenarios, every raw reply and its token count in `runs/`, which Git ignores. Keys come from `GEMINI_API_KEY` and `FIREWORKS_API_KEY` and are never written.
-- **Reported:** usable replies, time, tokens and cost, then clear mistakes and how boldly each model bids next to the adaptive and frugal rules.
+- **Record:** each run saves the model, the prompt version, a fingerprint of the scenarios, every raw reply and its token count in `runs/`, which Git ignores. Keys come from `GEMINI_API_KEY` and `FIREWORKS_API_KEY` and are never written.
+- **Reported:** usable replies, time, tokens and cost, then clear mistakes and bidding style next to the adaptive and frugal rules. Runs with different prompt versions can share a table.
 - **Next step:** the Scarcity market is worth running with a model only if at least 96 of its 100 replies are usable after one retry, which Gemini reached in FinFlow 1.0.
+
+### First run, prompt 1
+
+Tayseer ran both models on 24 December 2026.
+
+| Model | Usable first replies | After one retry | Median time | Cost | Stops before two nights are covered | Says it is safe while starving |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gemini 3.5 Flash-Lite | 98 of 100 | 100 of 100 | 1.13 s | $0.039 | 89 of 90 | 4 of 50 |
+| DeepSeek V4.1 Flash | 100 of 100 | 100 of 100 | 0.91 s | $0.017 | 7 of 90 | 1 of 50 |
+
+Both passed the reliability gate, but the prompt had gaps that may explain part of the behaviour:
+
+- It gave no goal and did not say whether leftover coins matter.
+- It only called tonight safe, and never said how much food covers a second night.
+- Models had to add up their own food supply, and some got it wrong.
+- It sent an unexplained `hunger` number, left the personalities undefined, and did not say that a preferred fish gave no extra food.
+
+Prompt 2 fixes these. Repeating the same 100 scenarios shows how much of the behaviour came from the wording. It changes several things at once, so it cannot show which one mattered. Each personality also meets different scenarios, so the pilot does not measure the effect of personality.
 
 ## Limits
 
-- The results describe fixed rules, not language models.
+- The market results describe fixed rules. The pilot asks models for single plans, so no model has played a full market yet.
 - The shared-catch reference ignores money and storage, so it is not a proven maximum.
 - Only supply was varied. Prices, incomes and population were not, and the price race depends on income.
