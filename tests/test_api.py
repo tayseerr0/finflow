@@ -116,7 +116,10 @@ def test_disconnecting_frees_the_only_slot(caplog):
         yield {"day": 1}
         first_day.set()
         resume.wait(5)
-        yield {"day": 2}
+        # Endless on purpose: only noticing the closed connection can end this run.
+        while True:
+            yield {"day": 2}
+            time.sleep(0.01)
 
     server = uvicorn.Server(uvicorn.Config(api.create_app(max_runs=1), log_level="error"))
     listener = socket.create_server(("127.0.0.1", 0))
