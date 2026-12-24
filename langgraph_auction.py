@@ -4,7 +4,6 @@ import argparse
 import csv
 import json
 import os
-from collections.abc import Callable, Mapping
 from datetime import datetime
 from functools import partial
 from math import isfinite
@@ -13,36 +12,23 @@ from random import Random
 from tempfile import mkdtemp
 from threading import Lock
 from time import perf_counter, sleep
-from typing import Literal, TypedDict
+from typing import Literal
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Overwrite, Send
 from langsmith import tracing_context
 
+from auction_merchant import MerchantInput, Reasoner, merchant, validate_schedule
 from auction_resolver import resolver
 from auction_scenario import (
     AuctionResult,
     AuctionState,
-    MerchantState,
-    Offer,
     initialize_auction,
 )
 from gemini_reasoning import DEFAULT_REQUEST_TIMEOUT, GEMINI_MODEL, decide_with_gemini
-from shared_reasoning import Decision, decide
+from shared_reasoning import decide
 
-Reasoner = Callable[[Mapping[str, object], Mapping[str, object]], Decision]
-SUCCESS_STATUSES = ("mock", "llm")
-FAILURE_STATUSES = (
-    "invalid_input", "invalid_response", "provider_timeout", "provider_rate_limit", "provider_error",
-)
 DIFFERENTIATED_PRICES = {"H": (30, 10), "S": (40, 20), "T": (50, 30)}
-
-
-class MerchantInput(TypedDict):
-    offer: Offer
-    merchant_data: MerchantState
-    starting_price: int
-    prices_if_unsold: list[int]
 
 
 def evaluate(state: AuctionState) -> Literal["announce", "__end__"]:
@@ -81,40 +67,6 @@ def dispatch_merchants(state: AuctionState) -> list[Send] | Literal["resolve"]:
         })
         for merchant in state["merchants"].values()
     ]
-
-
-def merchant(state: MerchantInput, reasoner: Reasoner) -> dict:
-    offer = state["offer"]
-    merchant_data = state["merchant_data"]
-    merchant_id = merchant_data["merchant_id"]
-    reasoning_offer = {
-        **offer,
-        "starting_price": state["starting_price"],
-        "prices_if_unsold": state["prices_if_unsold"],
-    }
-    response = reasoner(reasoning_offer, merchant_data)
-    if (
-        not isinstance(response, dict)
-        or response.get("action") not in ("BUY", "WAIT")
-        or not isinstance(response.get("reason"), str)
-        or not response["reason"].strip()
-        or response.get("status") not in SUCCESS_STATUSES + FAILURE_STATUSES
-        or (response["status"] in FAILURE_STATUSES and response["action"] != "WAIT")
-    ):
-        response = {
-            "action": "WAIT",
-            "reason": "The reasoning function returned an invalid response.",
-            "status": "invalid_response",
-        }
-    return {"decisions": [{
-        "merchant_id": merchant_id,
-        "offer": offer,
-        "action": response["action"] if response["status"] in SUCCESS_STATUSES else "NO_DECISION",
-        "reason": response["reason"],
-        "status": response["status"],
-        "dialogue": response.get("dialogue", ""),
-        "attempts": response.get("attempts", []),
-    }]}
 
 
 def after_resolution(state: AuctionState) -> Literal["finish_auction", "lower_price"]:
@@ -166,20 +118,6 @@ def finish_auction(state: AuctionState) -> dict:
             purchase_id=len(state["completed"]) + 1,
         )
     return update
-
-
-def validate_schedule(initial_state: AuctionState) -> None:
-    """Reject repeated products and price ladders that do not fall."""
-    seen = set()
-    for fish in initial_state["remaining_fish"]:
-        product = fish["product_id"]
-        prices = fish["prices"]
-        if type(product) is not int or product < 1 or product in seen:
-            raise ValueError("Each fish needs a unique positive product ID")
-        seen.add(product)
-        if (not prices or any(type(p) is not int or p <= 0 for p in prices)
-                or any(a <= b for a, b in zip(prices, prices[1:]))):
-            raise ValueError("Prices must be positive integers in descending order")
 
 
 def run_auction(

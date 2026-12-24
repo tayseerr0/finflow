@@ -1,5 +1,5 @@
 // One local audio sprite keeps playback independent of the network and provider.
-const ranges = await fetch('/sounds.json').then((r) => r.json())
+const ranges = await fetch('sounds.json').then((r) => r.json())
 const ambience = document.querySelector('#ambience')
 const effects = document.querySelector('#effects')
 let context, buffer, background, foreground, current
@@ -55,7 +55,7 @@ export function unlock() {
   background.connect(context.destination)
   foreground.connect(context.destination)
   volumes()
-  fetch('/harbor.mp3')
+  fetch('harbor.mp3')
     .then((r) => r.arrayBuffer())
     .then((bytes) => context.decodeAudioData(bytes))
     .then((audio) => {

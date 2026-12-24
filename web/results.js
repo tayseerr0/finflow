@@ -8,12 +8,14 @@ const policies = {
   baseline: 'Original collection',
 }
 function providerSummary(run) {
-  if (run.config.policy !== 'gemini') return 'LangGraph · Local decisions · 0 API calls'
+  const engine = run.engine ?? 'LangGraph'
+  if (run.config.policy !== 'gemini') return engine + ' · Local decisions · 0 API calls'
   const bids = run.days.flatMap((d) => d.lots.flatMap((l) => l.rounds.flat()))
   const attempts = bids.flatMap((b) => b.attempts || [])
   const missing = bids.filter((b) => b.action === 'NO_DECISION').length
   return (
-    'LangGraph · Gemini 3.5 Flash-Lite · ' +
+    engine +
+    ' · Gemini 3.5 Flash-Lite · ' +
     attempts.length +
     ' API attempts · ' +
     missing +
@@ -25,6 +27,7 @@ const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0)
 const average = (value, n) => (n ? (value / n).toFixed(2) : '—')
 let db
 let storageMessage = ''
+let loaded
 
 function query(request) {
   return new Promise((resolve, reject) => {
@@ -44,6 +47,7 @@ function storageFailed() {
   storageMessage = 'Browser storage unavailable. Export JSON to keep this run.'
 }
 export async function save(run) {
+  await loaded
   saved.set(run.id, run)
   historyButton.hidden = false
   const expired = Array.from(saved.keys())
@@ -242,7 +246,7 @@ function difference(run, other) {
     )}`
 }
 export function resultsUI({ replay, reset, experiment }) {
-  loadHistory().catch(storageFailed)
+  loaded = loadHistory().catch(storageFailed)
   historyButton.onclick = () => {
     show(
       'Run history',

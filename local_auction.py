@@ -1,8 +1,8 @@
-"""Plain-loop auction for offline experiments. It must match the LangGraph engine exactly."""
+"""Plain-loop auction for offline experiments and the browser demo. It must match the LangGraph engine exactly."""
 from random import Random
 
+from auction_merchant import merchant, validate_schedule
 from auction_resolver import resolver
-from langgraph_auction import merchant, validate_schedule
 from shared_reasoning import decide
 
 
