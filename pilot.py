@@ -10,14 +10,15 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean, median
 from time import monotonic, sleep
 
-from daily_plans import (PLAN_INSTRUCTIONS, PLAN_OUTPUT_TOKENS, PLAN_SCHEMA, daily, plan_with_fireworks,
-                         plan_with_gemini, rule_planner)
+from daily_plans import (PLAN_INSTRUCTIONS, PLAN_OUTPUT_TOKENS, PROMPT_VERSION, consumer_view, daily,
+                         plan_with_fireworks, plan_with_gemini, rule_planner)
 from economy import DAILY_NEED, food_supply
 from experiment import SCARCITY, run, table
 from fireworks_reasoning import FIREWORKS_MODEL
@@ -26,6 +27,8 @@ from strategies import adaptive, frugal
 
 COUNT = 100
 TIMEOUT = 20
+# Runs with the first prompt stored one fingerprint for these same scenarios and that prompt together.
+FIRST_PILOT = "ae838a5b0163504e"
 # Prices are dollars per million input and output tokens, read on 2026-12-24. Check them before a run.
 # Gemini's pause is the one the app uses. Fireworks allows 10 requests a minute without a payment method.
 PROVIDERS = {
@@ -59,9 +62,8 @@ def scenarios(count=COUNT):
 
 
 def fingerprint(cases):
-    """Identify the scenarios and prompt, so that only like is compared with like."""
-    text = json.dumps([cases, PLAN_INSTRUCTIONS, PLAN_SCHEMA], sort_keys=True)
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+    """Identify the scenarios, so that only like is compared with like."""
+    return hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def tokens(reply):
@@ -75,6 +77,9 @@ def tokens(reply):
 
 def cost(provider, used):
     return sum(price * amount for price, amount in zip(PROVIDERS[provider]["prices"], used)) / 1e6
+
+
+CLAIMS_SAFE = re.compile(r"\b(survival|tonight|dinner|food)\b[^.;]*\b(guaranteed|already (safe|secured?|covered))\b", re.I)
 
 
 class Allowance:
@@ -101,7 +106,7 @@ def collect(provider, key, limit, path, cases, *, pause=None):
             file.write(json.dumps(record) + "\n")
             file.flush()
         write({"provider": provider, "model": settings["model"], "scenarios": fingerprint(cases),
-               "count": len(cases), "timeout": TIMEOUT, "max_output_tokens": PLAN_OUTPUT_TOKENS,
+               "prompt": PROMPT_VERSION, "count": len(cases), "timeout": TIMEOUT, "max_output_tokens": PLAN_OUTPUT_TOKENS,
                "started": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         for number, (view, buyer) in enumerate(cases):
             # Each scenario may need two attempts, so never start one that the limit could cut short.
@@ -117,8 +122,10 @@ def collect(provider, key, limit, path, cases, *, pause=None):
 
 def load(path, cases):
     header, *records = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
+    if header["scenarios"] == FIRST_PILOT and len(cases) == COUNT:
+        header = {**header, "scenarios": fingerprint(cases), "prompt": 1}
     if header["scenarios"] != fingerprint(cases):
-        raise SystemExit(f"{path} used other scenarios or another prompt")
+        raise SystemExit(f"{path} used other scenarios")
     return header, records
 
 
@@ -130,14 +137,22 @@ def boldness(view, limits):
 
 
 def judge(view, buyer, plan):
-    """Return mistakes that are wrong whatever the consumer's style, and how boldly the plan bids."""
-    floor = view["floor"]
-    urgent = food_supply(buyer) < DAILY_NEED
-    refuses = any(plan["urgent_limits"][kind] < floor for kind in view["opening_prices"])
+    """Describe one plan. None means that the question does not apply to this consumer."""
+    floor, kinds, favorite = view["floor"], view["opening_prices"], buyer["preference"]
+    supply = food_supply(buyer)
+    urgent = supply < DAILY_NEED
+    refuses = any(plan["urgent_limits"][kind] < floor for kind in kinds)
+    others = [plan["urgent_limits"][kind] for kind in kinds if kind != favorite]
+    taste_only = favorite in kinds and others and not buyer["preferred_bonus"]
     return {
         "starves": (refuses or plan["enough_food"] < DAILY_NEED) if urgent and buyer["budget"] >= floor else None,
-        "backwards": any(plan["urgent_limits"][kind] < plan["limits"][kind] for kind in view["opening_prices"]),
-        "boldness": None if urgent else boldness(view, plan["limits"]),
+        "misread": bool(CLAIMS_SAFE.search(plan["reason"])) if urgent else None,
+        "backwards": any(plan["urgent_limits"][kind] < plan["limits"][kind] for kind in kinds),
+        "one_night": plan["enough_food"] < 2 * DAILY_NEED if buyer["days_left"] > 1 else None,
+        "urgent_boldness": boldness(view, plan["urgent_limits"]) if urgent else None,
+        # A consumer that has reached enough_food bids nothing, whatever its limits say.
+        "safe_boldness": None if urgent else boldness(view, plan["limits"]) if supply < plan["enough_food"] else 0,
+        "premium": plan["urgent_limits"][favorite] - fmean(others) if taste_only else None,
     }
 
 
@@ -146,40 +161,55 @@ def share(values):
     return f"{sum(known)} of {len(known)}" if known else "none"
 
 
+def average(values, digits):
+    known = [value for value in values if value is not None]
+    return f"{fmean(known):.{digits}f}" if known else "none"
+
+
 def compare(results, cases):
-    """Return the comparison as Markdown. results maps a file header to its records."""
+    """Return the comparison as Markdown. results holds one (header, records) pair per run."""
     speed, quality = [], []
     for header, records in results:
+        name, prompt = header["model"].split("/")[-1], header["prompt"]
         good = [r for r in records if r["plan"]["status"] == "llm"]
         first = [r for r in good if len(r["plan"]["attempts"]) == 1]
         times = sorted(r["plan"]["attempts"][-1]["latency_ms"] / 1000 for r in good)
         used = [sum(column) for column in zip((0, 0), *(tokens(reply) for r in records for reply in r["replies"]))]
-        speed.append([header["model"].split("/")[-1], f"{len(first)} of {len(records)}", f"{len(good)} of {len(records)}",
+        speed.append([name, prompt, f"{len(first)} of {len(records)}", f"{len(good)} of {len(records)}",
                       f"{median(times):.2f} s" if times else "", f"{times[int(0.95 * (len(times) - 1))]:.2f} s" if times else "",
                       f"{used[0]:,}", f"{used[1]:,}", f"${cost(header['provider'], used):.3f}"])
-        quality.append((header["model"].split("/")[-1], {r["scenario"]: r["plan"] for r in good}))
+        quality.append((name, prompt, {r["scenario"]: r["plan"] for r in good}))
     for name, rule in (("Adaptive rule", adaptive), ("Frugal rule", frugal)):
-        quality.append((name, {n: rule_planner(rule)(*case) for n, case in enumerate(cases)}))
-    # Bidding is only comparable on scenarios that every model answered.
-    common = set.intersection(*(set(plans) for _, plans in quality))
-    rows = []
-    for name, plans in quality:
-        verdicts = [judge(*cases[n], plans[n]) for n in sorted(common)]
-        bold = [v["boldness"] for v in verdicts if v["boldness"] is not None]
-        rows.append([name, share(v["starves"] for v in verdicts), share(v["backwards"] for v in verdicts),
-                     f"{fmean(bold):.2f}" if bold else ""])
+        quality.append((name, "", {n: rule_planner(rule)(*case) for n, case in enumerate(cases)}))
+    # Bidding is only comparable on scenarios that every run answered.
+    common = sorted(set.intersection(*(set(plans) for _, _, plans in quality)))
+    mistakes, style = [], []
+    for name, prompt, plans in quality:
+        verdicts = [judge(*cases[n], plans[n]) for n in common]
+
+        def column(key, verdicts=verdicts):
+            return [verdict[key] for verdict in verdicts]
+        mistakes.append([name, prompt, share(column("starves")), share(column("misread")), share(column("backwards"))])
+        style.append([name, prompt, share(column("one_night")), average(column("urgent_boldness"), 2),
+                      average(column("safe_boldness"), 2), average(column("premium"), 1)])
     return "\n".join([
-        table(["Model", "Usable first replies", "Usable after one retry", "Median time", "95th percentile",
+        table(["Model", "Prompt", "Usable first replies", "Usable after one retry", "Median time", "95th percentile",
                "Input tokens", "Output tokens", "Cost"], speed),
-        f"Decisions on the {len(common)} scenarios that every model answered:\n",
-        table(["Bidder", "Refuses affordable food while starving", "Bids less when starving than when safe",
-               "Boldness when safe"], rows),
-        "Boldness is the average price limit once tonight is covered: 0 is the floor and 1 the opening price."])
+        f"Mistakes on the {len(common)} scenarios that every run answered:\n",
+        table(["Bidder", "Prompt", "Refuses affordable food while starving", "Says it is safe while starving",
+               "Bids less when starving than when safe"], mistakes),
+        "Style on the same scenarios:\n",
+        table(["Bidder", "Prompt", "Stops before two nights are covered", "Boldness when starving", "Boldness when safe",
+               "Extra coins for the preferred species"], style),
+        "The second mistake is found by searching the reason for phrases, so read those replies too. Stopping early is "
+        "only counted before the last day. Boldness is the average price limit: 0 is the floor and 1 the opening price. "
+        "It is 0 for a safe consumer that has stopped bidding. Extra coins are counted while starving, when the "
+        "preferred species restores no more food than the others."])
 
 
 def estimate(cases):
     """Describe the work before anyone pays for it."""
-    prompt = len(PLAN_INSTRUCTIONS) + fmean(len(json.dumps({"market": v, "consumer": b})) for v, b in cases)
+    prompt = len(PLAN_INSTRUCTIONS) + fmean(len(json.dumps({"market": v, "consumer": consumer_view(b)})) for v, b in cases)
     rows = []
     for name, settings in PROVIDERS.items():
         # About four characters per token, and 150 tokens for a plan. The maximum fills every output twice.

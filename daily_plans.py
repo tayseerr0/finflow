@@ -27,16 +27,31 @@ PLAN_SCHEMA = {
     "additionalProperties": False,
 }
 PLAN_OUTPUT_TOKENS = 1024
+# State the goal and the facts, never a strategy. Otherwise a run measures this text, not the model.
+# Raise the version with every change here or in consumer_view, so that results stay apart.
+PROMPT_VERSION = 2
 PLAN_INSTRUCTIONS = """You are a consumer on an island where all food comes from a daily Dutch fish auction. Plan your bids for today before the market opens.
 
-Fish are sold one at a time. Each starts at its opening price and falls in steps to the floor. The first price that any consumer accepts ends the sale, and a random draw decides between consumers who accept the same price. A fish that nobody accepts at the floor is thrown away. The market state lists today's fish by species in fish_today, how many consumers are bidding, the opening prices and the floor. You do not know the order of sale or what others will pay.
+Your goal is to stay alive through the last day. Coins only buy fish, and coins left after the last day are worth nothing.
 
-Your food level runs from 0 to 3. Each evening it falls by 2, then you eat fish until it is back to 2. Fish that would spoil tonight can raise it to 3. Each fish restores 1, or 2 for your preferred species if preferred_bonus is true. A level below 0 after eating kills you permanently. You receive income every morning, already included in today's budget. Fish spoil after shelf_life nights, counting the night of purchase. There are days_left days including today. Your personality is a tendency, not a rule.
+Fish are sold one at a time. Each starts at its opening price and falls in steps to the floor. The first price that any consumer accepts ends the sale, and a random draw decides between consumers who accept the same price. A fish that nobody accepts at the floor is thrown away. The market lists today's fish by species in fish_today (H is hake, S is sole, T is tuna), how many consumers are bidding, the opening prices and the floor. You do not know the order of sale or what others will pay.
 
-Your food supply is your food level plus everything your stock can restore. You survive tonight only if it is at least 2. Return four fields:
-- urgent_limits: for H (hake), S (sole) and T (tuna), the highest price you accept while your food supply is below 2. Use 0 to refuse a species.
-- limits: the same, used once your food supply is 2 or more.
-- enough_food: stop bidding once your food supply reaches this number.
+Your food_level runs from 0 to 3. Each evening it falls by 2, then you eat fish until it is back to 2. Fish that would spoil tonight can raise it to 3. A level below 0 after eating kills you permanently. Fish spoil after shelf_life nights, counting the night of purchase.
+
+These numbers about you are already worked out:
+- food_per_fish: the food one fish of each species restores to you.
+- food_supply: your food_level plus everything your stock can restore.
+- food_needed_tonight: how much more food you must buy today to survive tonight.
+- nights_covered: how many nights you survive without buying anything, counting tonight. Every 2 points of food_supply cover one night, unless fish spoil first.
+
+You have budget coins today. Your daily income is already included and arrives again every morning. There are days_left days including today.
+
+Your personality is a tendency, not a rule. A cautious consumer dislikes paying high prices. A greedy one wants to secure food early, even at a higher price. A preference-driven one cares about eating its preferred_species. For everyone, preferred_species is a matter of taste, and any extra food from it is already in food_per_fish.
+
+Return four fields:
+- urgent_limits: for H, S and T, the highest price you accept while your food_supply is below 2. A limit below the floor refuses that species.
+- limits: the same, used once your food_supply is 2 or more.
+- enough_food: stop bidding once your food_supply reaches this number.
 - reason: one short sentence explaining the main trade-off.
 
 Answer only with JSON in this form: {"urgent_limits": {"H": integer, "S": integer, "T": integer}, "limits": {"H": integer, "S": integer, "T": integer}, "enough_food": integer, "reason": string}"""
@@ -117,11 +132,26 @@ def plan_from_rule(rule, view, buyer):
             "enough_food": 2 * DAILY_NEED, "reason": "Limits taken from a fixed rule.", "status": "mock"}
 
 
+def consumer_view(buyer):
+    """Describe one consumer to a model. Sums are done here, because models get them wrong."""
+    supply = food_supply(buyer)
+    favorite = buyer["preference"]
+    return {
+        **{key: buyer[key] for key in ("budget", "income", "days_left", "personality", "shelf_life")},
+        "preferred_species": favorite,
+        "food_per_fish": {kind: 2 if buyer["preferred_bonus"] and kind == favorite else 1 for kind in FISH_TYPES},
+        "food_level": buyer["food"],
+        "stock": buyer["inventory"],
+        "stock_ages": buyer["stock_ages"],
+        "food_supply": supply,
+        "food_needed_tonight": max(0, DAILY_NEED - supply),
+        "nights_covered": supply // DAILY_NEED,
+    }
+
+
 def plan_with(send, view, buyer, *, api_key, timeout=DEFAULT_REQUEST_TIMEOUT, pace=None, on_reply=None):
     """Ask one provider for a plan. Every provider gets the same prompt and schema."""
-    # These two only serve the built-in rules. scarcity compares fish with consumers, not with their needs.
-    consumer = {key: value for key, value in buyer.items() if key not in ("policy", "scarcity")}
-    return send({"market": view, "consumer": consumer}, valid_plan,
+    return send({"market": view, "consumer": consumer_view(buyer)}, valid_plan,
                 instructions=PLAN_INSTRUCTIONS, schema=PLAN_SCHEMA, api_key=api_key, timeout=timeout,
                 max_output_tokens=PLAN_OUTPUT_TOKENS, pace=pace, on_reply=on_reply)
 
