@@ -1,10 +1,10 @@
 import { resetCamera, cameraGesture, render, pick, drawFish } from './world.js'
+import { defaults, limits, live, engine, note, opening, simulate } from './backend.js'
 import { save, resultsUI } from './results.js'
 import { daySteps } from './playback.js'
 import { unlock, soundStep, soundRunning } from './audio.js'
 const $ = (selector) => document.querySelector(selector)
-const { defaults, limits, live } = await fetch('/settings').then((r) => r.json())
-const atlas = await fetch('/harbor.json').then((r) => r.json())
+const atlas = await fetch('harbor.json').then((r) => r.json())
 const form = $('#settings')
 const fields = form.elements
 if (live) fields.policy.add(new Option('Gemini · live API', 'gemini'))
@@ -68,6 +68,7 @@ function configure(settings) {
   $('#validation').textContent = ''
 }
 configure(defaults)
+$('#engine').innerHTML = note
 $('#scarcity').onclick = () => {
   const bonus = fields.bonus.checked
   configure({ ...defaults, catch_min: 1, catch_max: 2, bonus })
@@ -157,13 +158,8 @@ const showResults = resultsUI({
     start(config)
   },
   replay(record, product) {
-    request?.abort()
-    request = null
-    run = record
-    configure(run.config)
-    resetPlayback()
-    run.days.forEach(addDay)
-    $('#stats').disabled = false
+    unlock()
+    load(record)
     if (product) {
       pause(true)
       seek(
@@ -174,12 +170,20 @@ const showResults = resultsUI({
     } else seek(0)
   },
 })
+function load(record) {
+  request?.abort()
+  request = null
+  run = record
+  configure(run.config)
+  resetPlayback()
+  run.days.forEach(addDay)
+  $('#stats').disabled = false
+}
 function addDay(day) {
   frames.push(...daySteps(day, run.config.income))
   $('#seek').max = frames.length - 1
 }
 function resetPlayback() {
-  unlock()
   soundStep(null)
   single = false
   follow(null)
@@ -194,6 +198,7 @@ function resetPlayback() {
   $('#stats').disabled = true
   $('#seek').value = 0
   $('#seek').max = 0
+  $('#invite').hidden = true
   $('#market').hidden = true
   $('#inspector').hidden = true
   $('#tooltip').hidden = true
@@ -205,41 +210,25 @@ function resetPlayback() {
 async function start(config) {
   request?.abort()
   const controller = (request = new AbortController())
-  run = { id: Date.now(), config, days: [], seconds: null }
+  run = { id: Date.now(), config, days: [], seconds: null, engine }
+  unlock()
   resetPlayback()
   try {
-    const headers = { 'Content-Type': 'application/json' }
-    if (config.policy === 'gemini') headers['X-FinFlow-Live'] = 'confirmed'
-    const response = await fetch('/simulate', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(config),
-      signal: controller.signal,
-    })
-    if (response.status === 409)
-      throw Error('Gemini is busy or over budget. Reload to check the remaining allowance.')
-    if (!response.ok)
-      throw Error('Market unavailable (' + response.status + '). Check settings and retry.')
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let text = ''
-    while (true) {
-      const { value, done } = await reader.read()
+    for await (const record of simulate(config, controller.signal)) {
       if (controller !== request) return
-      if (done) break
-      text += value
-      const records = text.split('\n')
-      text = records.pop()
-      for (const line of records) {
-        const record = JSON.parse(line)
-        if (record.day) {
-          run.days.push(record.day)
-          addDay(record.day)
-          if (run.days.length === 1) seek(0)
-        } else run.seconds = record.seconds
+      if (record.waiting) {
+        $('#progress').textContent = record.waiting
+        continue
       }
+      if (record.day) {
+        run.days.push(record.day)
+        addDay(record.day)
+        if (run.days.length === 1) seek(0)
+      } else run.seconds = record.seconds
       checkJump()
       status()
     }
+    if (controller !== request) return
     if (run.seconds === null || !run.days.length)
       throw Error('The market stream ended early. Retry the run.')
     $('#stats').disabled = false
@@ -409,6 +398,7 @@ $('#seek').oninput = (e) => {
   seek(+e.target.value, paused, false)
 }
 $('#home').onclick = home
+$('#invite').onclick = home
 $('#stats').onclick = () => showResults('results', run)
 for (const [id, kind] of [
   ['lot', 'lot'],
@@ -606,3 +596,15 @@ function animate(now) {
   requestAnimationFrame(animate)
 }
 requestAnimationFrame(animate)
+if (opening) {
+  const record = await fetch(opening).then((r) => r.json())
+  save(record)
+  // A quick visitor may already have started a run.
+  if (!run) {
+    load(record)
+    seek(0)
+    $('#invite').hidden = false
+    // Browsers only allow sound after a click.
+    document.addEventListener('click', unlock, { once: true })
+  }
+}

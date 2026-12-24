@@ -271,7 +271,8 @@ details[open] summary::after {
 input {
   accent-color: #5cd9b2;
 }
-#validation:empty {
+#validation:empty,
+#engine:empty {
   display: none;
 }
 #validation {
@@ -735,6 +736,19 @@ tr:last-child td {
   width: 100%;
   accent-color: var(--gold);
 }
+#engine a {
+  color: var(--gold);
+}
+#invite {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 14px;
+  background: var(--gold);
+  color: var(--ink);
+}
 #unfollow {
   position: fixed;
   top: 82px;
@@ -792,4 +806,11 @@ tr:last-child td {
 #settings label:has([name='bonus']) {
   font-size: 14px;
   cursor: pointer;
+}
+@media (max-width: 430px) {
+  /* The controls take two rows on a phone. */
+  #invite,
+  #progress {
+    bottom: 140px;
+  }
 }

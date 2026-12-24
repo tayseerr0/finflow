@@ -29,7 +29,7 @@
         </h2>
         <section>
           <label class="stack"
-            >LangGraph strategy
+            >Bidding strategy
             <select name="policy">
               <option value="adaptive">Adaptive survival</option>
               <option value="frugal">Frugal bidding</option>
@@ -65,6 +65,7 @@
           <button id="launch" class="primary" type="submit">
             <i class="play"></i> Start simulation
           </button>
+          <p id="engine" class="note"></p>
           <button id="history" type="button" hidden>Run history</button>
         </section>
       </form>
@@ -103,6 +104,7 @@
         </details>
         <input id="seek" type="range" min="0" value="0" max="0" aria-label="Seek computed events" />
       </div>
+      <button id="invite" hidden>Recorded run · Try your own settings</button>
       <button id="unfollow" hidden>Return to overview</button>
       <div id="tooltip" hidden></div>
       <aside id="inspector" class="hud" hidden></aside>

@@ -1,0 +1,88 @@
+"""Use the built demo as a visitor would and compare its runs with LangGraph.
+
+Needs Playwright. Usage: python tools/check_demo.py [chromium firefox webkit]
+"""
+import json
+import shutil
+import sys
+import tempfile
+from dataclasses import asdict
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from economy import Settings, simulate  # noqa: E402
+
+DESKTOP = {"viewport": {"width": 1280, "height": 800}}
+PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+CONFIGS = (Settings(), Settings(catch_min=1, catch_max=2, seed=7, policy="baseline", bonus=True))
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def fill(page, config):
+    page.evaluate("document.querySelector('#advanced').open = true")
+    for key, value in asdict(config).items():
+        field = page.locator(f'[name="{key}"]')
+        if key == "policy":
+            field.select_option(value)
+        elif type(value) is bool:
+            field.set_checked(value)
+        else:
+            field.fill(str(value))
+
+
+def visit(page, address):
+    problems = []
+    page.on("pageerror", lambda error: problems.append(str(error)))
+    page.on("console", lambda message: problems.append(message.text) if message.type == "error" else None)
+    page.goto(address)
+    # The recorded run plays by itself while Python loads.
+    expect(page.locator("#phase")).to_contain_text("Day 1/10")
+    page.locator("#invite").click()
+    expect(page.locator("#engine")).to_contain_text("plain-loop engine")
+    for config in CONFIGS:
+        fill(page, config)
+        page.locator("#launch").click()
+        expect(page.locator("#stats")).to_be_enabled(timeout=90_000)
+        page.locator("#stats").click()
+        expect(page.locator("#content")).to_contain_text("Plain-loop engine")
+        with page.expect_download() as download:
+            page.locator("#json").click()
+        run = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+        assert run["config"] == asdict(config), run["config"]
+        assert run["days"] == json.loads(json.dumps(list(simulate(config)))), "Days differ from LangGraph"
+        page.locator("#new").click()
+    assert not problems, problems
+
+
+def main(browsers):
+    with tempfile.TemporaryDirectory() as folder:
+        # GitHub Pages serves the site from a subfolder, so the check does too.
+        shutil.copytree(ROOT / "site", Path(folder) / "finflow")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=folder))
+        Thread(target=server.serve_forever, daemon=True).start()
+        address = f"http://127.0.0.1:{server.server_port}/finflow/"
+        with sync_playwright() as playwright:
+            for name in browsers:
+                browser = getattr(playwright, name).launch()
+                for size, options in (("desktop", DESKTOP), ("phone", PHONE)):
+                    page = browser.new_page(**options)
+                    visit(page, address)
+                    page.close()
+                    print(f"{name} {size}: matches LangGraph", flush=True)
+                browser.close()
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:] or ["chromium"])

@@ -8,6 +8,8 @@ A multi-agent island economy where LangGraph agents compete in Dutch auctions, m
 
 [Harbor view](previews/harbor.png) · [Results view](previews/results.png)
 
+**[Try it in your browser](https://tayseerr0.github.io/finflow/)**, with nothing to install. The [browser demo](docs/demo.md) uses the plain-loop engine, which CI checks against LangGraph.
+
 ## Highlights
 
 - **Agent orchestration:** a LangGraph graph broadcasts each price, sends every merchant an isolated snapshot, and joins the replies before resolving the round.
@@ -87,11 +89,13 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 | `shared_reasoning.py` | Deterministic collection policy |
 | `gemini_reasoning.py`, `live_market.py` | Gemini adapter, pacing and request budget |
 | `experiment.py`, `strategies.py` | Offline experiments and the rules they compare |
-| `local_auction.py` | Plain-loop engine for experiments, checked against LangGraph |
+| `local_auction.py` | Plain-loop engine for experiments and the browser demo, checked against LangGraph |
 | `daily_plans.py`, `decision_checks.py` | One bidding plan per day, and checks for clearly wrong decisions |
 | `api.py`, `serve.py` | FastAPI application and launcher |
+| `auction_merchant.py` | Merchant replies and checks shared by both auction engines |
 | `web/` | Canvas interface, no build step |
-| `tools/` | Scripts that draw the sprites and synthesise the sounds |
+| `demo/`, `tools/build_demo.py` | Browser demo that needs no server |
+| `tools/` | Scripts that draw the sprites, synthesise the sounds, and build and check the demo |
 
 ## Limitations
 

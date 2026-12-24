@@ -5,7 +5,6 @@ from dataclasses import dataclass, fields
 from random import Random
 
 from auction_scenario import initialize_auction, _price_ladder
-from langgraph_auction import run_auction
 from shared_reasoning import FISH_TYPES
 
 # Domain bounds double as input constraints for the simulator controls.
@@ -199,12 +198,15 @@ def supper(config, population, day):
     return meals, spoiled, deaths
 
 
-def simulate(config, live=None, *, auction=run_auction, agents=None):
+def simulate(config, live=None, *, auction=None, agents=None):
     """Yield one record per day.
 
     Experiments may replace the auction engine, or pass agents: a function that receives the
     morning's market and returns that day's reasoner. The configured policy is then unused.
     """
+    if auction is None:
+        # Imported here so that the browser demo can simulate without LangGraph.
+        from langgraph_auction import run_auction as auction
     reasoner = None if config.policy == "baseline" else advise
     if agents is None and config.policy == "gemini":
         if live is None or not live.active:
