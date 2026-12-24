@@ -1,7 +1,7 @@
 """Rules that experiments compare, and a way to mix them in one population."""
 from random import Random
 
-from economy import advise
+from economy import DAILY_NEED, advise, food_supply
 from shared_reasoning import decide
 
 
@@ -18,13 +18,13 @@ def frugal(offer, buyer):
 
 
 def grabber(offer, buyer):
-    """Buy one fish at any affordable price whenever the pantry is empty."""
-    buy = not sum(buyer["inventory"].values()) and offer["price"] <= buyer["budget"]
-    return _answer(buy, "I take any fish I can afford when I have none.")
+    """Buy at any affordable price until dinner and a full reserve are covered."""
+    buy = food_supply(buyer) < 2 * DAILY_NEED and offer["price"] <= buyer["budget"]
+    return _answer(buy, "I take any fish I can afford until I have a reserve.")
 
 
 def random_bidder(seed):
-    """Bid at random when the pantry is empty. Each choice depends only on the seed and the offer."""
+    """Bid at random until dinner and a full reserve are covered. Each choice depends only on the seed and the offer."""
     def choose(offer, buyer):
         draw = Random(f"{seed}/{offer['product_id']}/{offer['round']}/{buyer['merchant_id']}").random()
         return _answer(draw < 0.3 and grabber(offer, buyer)["action"] == "BUY", "I bid at random.")

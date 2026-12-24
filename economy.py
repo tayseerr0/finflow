@@ -11,9 +11,12 @@ from shared_reasoning import FISH_TYPES
 LIMITS = {
     "fishers": (1, 5), "consumers": (1, 18), "days": (1, 30),
     "cash": (0, 300), "income": (0, 80), "catch_min": (0, 12),
-    "catch_max": (0, 12), "shelf_life": (1, 7), "hunger_limit": (1, 7),
+    "catch_max": (0, 12), "shelf_life": (1, 7),
     "start": (2, 100), "floor": (1, 99), "seed": (0, 999999),
 }
+# Food levels run from 0 to FULL. Every evening costs DAILY_NEED, and falling below 0 is death.
+FULL = 3
+DAILY_NEED = 2
 POLICIES = ("adaptive", "frugal", "baseline", "gemini")
 NAMES = ("Alba", "Nil", "Mar", "Pol", "Laia", "Biel", "Ona", "Pau", "Gala",
          "Jan", "Iris", "Teo", "Nora", "Roc", "Jana", "Max", "Lia", "Oriol")
@@ -27,11 +30,10 @@ class Settings:
     consumers: int = 12
     days: int = 10
     cash: int = 55
-    income: int = 22
-    catch_min: int = 2
-    catch_max: int = 6
+    income: int = 55
+    catch_min: int = 6
+    catch_max: int = 9
     shelf_life: int = 2
-    hunger_limit: int = 3
     start: int = 40
     floor: int = 15
     seed: int = 42
@@ -63,6 +65,12 @@ def counts(stock):
     return {kind: inventory[kind] for kind in FISH_TYPES}
 
 
+def food_supply(buyer):
+    """Food level plus what the pantry can still restore."""
+    points = buyer["food"] + sum(buyer["inventory"].values())
+    return points + (buyer["inventory"][buyer["preference"]] if buyer["preferred_bonus"] else 0)
+
+
 def advise(offer, buyer):
     """Only provide advice. The graph rechecks affordability and settles the sale."""
     def answer(action, reason):
@@ -70,14 +78,14 @@ def advise(offer, buyer):
 
     price = offer["price"]
     kind = offer["product_type"]
-    stock = sum(buyer["inventory"].values())
     if price > buyer["budget"]:
         return answer("WAIT", f"I have only {buyer['budget']} coins left.")
     favorite = kind == buyer["preference"]
-    if buyer.get("meal_credit"):
-        return answer("WAIT", "Yesterday’s favorite covers tonight’s meal.")
-    if stock and (not favorite or stock >= buyer["capacity"]):
-        return answer("WAIT", "I have food and want to avoid waste.")
+    supply = food_supply(buyer)
+    if supply < DAILY_NEED:
+        return answer("BUY", "I need food tonight to survive.")
+    if supply >= 2 * DAILY_NEED:
+        return answer("WAIT", "I have enough for dinner and a reserve.")
     floor = (offer["prices_if_unsold"] or [price])[-1]
     spread = offer["starting_price"] - floor
     if buyer["policy"] == "frugal":
@@ -88,10 +96,6 @@ def advise(offer, buyer):
         weight += .26 if favorite else 0
         weight += .12 if buyer["scarcity"] else 0
         target = floor + round(spread * min(1, weight))
-    if stock:
-        target = floor
-    if not stock and buyer["hunger"] + 1 >= buyer["hunger_limit"]:
-        return answer("BUY", "I need a meal tonight to survive.")
     if price > target:
         return answer("WAIT", f"My limit for {FISH[kind]} is {target} coins.")
     if favorite:
@@ -103,7 +107,7 @@ def residents(config):
     initial = initialize_auction(seed=config.seed, operator_count=0,
                                  merchant_count=config.consumers, initial_budget=config.cash)
     return [dict(id=i, name=NAMES[i-1], budget=m["budget"], preference=m["preference"],
-                 personality=m["personality"], stock=[], hunger=0, death=None,
+                 personality=m["personality"], stock=[], food=FULL, hunger=0, death=None,
                  spent=0, meals=0, favorites=0, wins=0)
             for i, m in initial["merchants"].items()]
 
@@ -124,12 +128,10 @@ def market(config, day, population, opening, first_id):
         initial["merchants"][i] = dict(
             merchant_id=i, budget=person["budget"], preference=person["preference"],
             inventory=counts(person["stock"]), personality=person["personality"],
-            hunger=person["hunger"], hunger_limit=config.hunger_limit, policy=config.policy,
+            hunger=person["hunger"], food=person["food"], preferred_bonus=config.bonus, policy=config.policy,
             income=config.income, shelf_life=config.shelf_life, days_left=config.days-day+1,
             stock_ages=[day-item["day"] for item in person["stock"]],
-            scarcity=len(schedule) < len(alive), capacity=min(2, config.shelf_life, config.days-day+1))
-        if config.bonus:
-            initial["merchants"][i].update(preferred_bonus=True, meal_credit=person.get("credit", False))
+            scarcity=len(schedule) < len(alive))
     return initial, catches
 
 
@@ -175,23 +177,28 @@ def supper(config, population, day):
     for p in population:
         if p["death"] is not None:
             continue
-        if p.get("credit"):
-            p["credit"] = False
-            p["meals"] += 1
-            p["hunger"] = 0
-        elif p["stock"]:
-            oldest = min(p["stock"], key=lambda item: (item["day"], item["type"] != p["preference"]))
-            meals.append(dict(consumer=p["id"], **oldest))
-            if config.bonus and oldest["type"] == p["preference"]:
-                p["credit"] = True
-            p["stock"].remove(oldest)
-            p["meals"] += 1
-            p["hunger"] = 0
-        else:
-            p["hunger"] += 1
-            if p["hunger"] >= config.hunger_limit:
-                p["death"] = day
-                deaths.append(p["id"])
+        def value(item, eater=p):
+            return 2 if config.bonus and item["type"] == eater["preference"] else 1
+
+        level = p["food"] - DAILY_NEED
+        eaten = 0
+        # Eat up to the daily need. Only fish that would spoil tonight can fill the last point.
+        while level < FULL:
+            eligible = [item for item in p["stock"]
+                        if level < DAILY_NEED or day - item["day"] + 1 >= config.shelf_life]
+            if not eligible:
+                break
+            fish = max(eligible, key=lambda item: (min(FULL-level, value(item)), -item["day"], -value(item)))
+            level = min(FULL, level + value(fish))
+            meals.append(dict(consumer=p["id"], **fish))
+            p["stock"].remove(fish)
+            eaten += 1
+        p["meals"] += int(eaten > 0)
+        p["food"] = level
+        p["hunger"] = max(0, DAILY_NEED - level)
+        if level < 0:
+            p["death"] = day
+            deaths.append(p["id"])
         expired = [item for item in p["stock"] if day-item["day"]+1 >= config.shelf_life]
         spoiled.extend(dict(consumer=p["id"], **item) for item in expired)
         p["stock"] = [item for item in p["stock"] if item not in expired]

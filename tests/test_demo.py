@@ -28,7 +28,7 @@ class DemoTests(unittest.TestCase):
         build(cls.site)
 
     def test_packed_engine_matches_langgraph_without_importing_it(self):
-        for config in (Settings(days=3), Settings(days=4, catch_min=1, catch_max=2, policy="baseline", bonus=True)):
+        for config in (Settings(days=3), Settings(days=4, catch_min=6, catch_max=8, policy="baseline", bonus=True)):
             with self.subTest(config=config):
                 # -I keeps the repository itself off the import path.
                 result = subprocess.run(

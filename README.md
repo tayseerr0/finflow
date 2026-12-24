@@ -74,9 +74,9 @@ Single runs can mislead, so one command repeats each comparison over 300 seeds w
 .venv/bin/python experiment.py
 ```
 
-- **Default supply does not separate strategies.** All 12 consumers survive under every rule tested, including random bidding.
-- **Scarcity creates a conflict.** A consumer that buys at any affordable price survives 98% of the time among adaptive ones, against 88% for an adaptive consumer. When all 12 do it, average survivors fall from 10.6 to 7.2.
-- **Sellers gain from it.** All-grabber markets bring in the most revenue. All-frugal markets bring in the least, yet keep about as many consumers alive as adaptive ones.
+- **Scarcity creates a conflict.** When all 12 consumers bid frugally, 10.3 survive on average. When all 12 raise their bids as they get hungry, 5.0 do.
+- **Restraint does not protect the one who shows it.** A frugal consumer among 11 who raise their bids survives 10% of the time, against 45% for one who bids like them.
+- **The cause is a price race.** Higher bids lift prices until a day's income no longer buys a day's food. The sellers gain.
 
 Read the [method and limits](docs/experiments.md) or the [full tables](docs/experiment-tables.md). How a language model behaves in this conflict has not been measured.
 
@@ -89,6 +89,7 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 | `economy.py` | Multi-day economy, hunger, spoilage and prices |
 | `shared_reasoning.py` | Deterministic collection policy |
 | `gemini_reasoning.py`, `live_market.py` | Gemini adapter, pacing and request budget |
+| `fireworks_reasoning.py`, `pilot.py` | Fireworks adapter, and a two-model pilot that makes no calls unless asked |
 | `experiment.py`, `strategies.py` | Offline experiments and the rules they compare |
 | `local_auction.py` | Plain-loop engine for experiments and the browser demo, checked against LangGraph |
 | `daily_plans.py`, `decision_checks.py` | One bidding plan per day, and checks for clearly wrong decisions |

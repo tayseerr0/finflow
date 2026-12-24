@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from unittest.mock import patch
 
-from economy import Settings, simulate
+from economy import FISH_TYPES, Settings, advise, food_supply, residents, simulate, supper
 from live_market import LiveMarket
 
 
@@ -37,24 +37,68 @@ class EconomyTests(unittest.TestCase):
             self.assertTrue(all(p["budget"] >= 0 for p in day["people"]))
 
     def test_no_catch_stops_at_extinction(self):
-        days = list(simulate(Settings(days=6, catch_min=0, catch_max=0, hunger_limit=2)))
+        days = list(simulate(Settings(days=6, catch_min=0, catch_max=0)))
         self.assertEqual([d["alive"] for d in days], [12, 0])
         self.assertEqual(len(days[-1]["deaths"]), 12)
 
     def test_dead_merchants_leave_market(self):
         days = list(simulate(Settings(days=3, fishers=1, consumers=3, catch_min=1,
-                                      catch_max=1, hunger_limit=1)))
-        survivor = days[0]["lots"][0]["winner"]
-        self.assertEqual(days[0]["alive"], 1)
-        for day in days[1:]:
-            self.assertEqual([b["id"] for b in day["lots"][0]["rounds"][0]], [survivor])
+                                      catch_max=1)))
+        self.assertEqual([day["alive"] for day in days], [3, 2, 0])
+        for day in days:
+            living = [p["id"] for p in day["morning"] if p["death"] is None]
+            self.assertCountEqual([b["id"] for b in day["lots"][0]["rounds"][0]], living)
 
     def test_spoilage_and_floor(self):
         day, = simulate(Settings(days=1, consumers=1, fishers=1, cash=300, shelf_life=1,
                                  catch_min=8, catch_max=8, policy="baseline"))
         self.assertGreater(len(day["spoiled"]), 0)
         self.assertFalse(day["people"][0]["stock"])
-        self.assertEqual(len(day["meals"]), 1)
+        self.assertEqual(len(day["meals"]), 2)
+        self.assertEqual(day["people"][0]["meals"], 1)
+
+    def dinner(self, food, stock, *, bonus=False, shelf_life=2, day=2):
+        config = Settings(consumers=1, bonus=bonus, shelf_life=shelf_life)
+        person, = residents(config)
+        kinds = {"favorite": person["preference"],
+                 "other": next(k for k in FISH_TYPES if k != person["preference"])}
+        person.update(food=food, stock=[{"id": n, "type": kinds[kind], "day": bought}
+                                        for n, (kind, bought) in enumerate(stock)])
+        meals, spoiled, _ = supper(config, [person], day)
+        return person, [m["id"] for m in meals], [s["id"] for s in spoiled]
+
+    def test_food_level_after_dinner(self):
+        for food, stock, options, level in (
+                (3, [], {}, 1),
+                (2, [], {}, 0),
+                (1, [("other", 2)], {}, 0),
+                (0, [("other", 2), ("other", 2)], {}, 0),
+                (2, [("other", 2)] * 3, {}, 2),
+                (0, [("favorite", 2)], {"bonus": True}, 0),
+                (0, [("favorite", 2)], {}, -1),
+                (3, [("other", 2)] * 3, {"shelf_life": 1}, 3)):
+            with self.subTest(food=food, stock=stock, **options):
+                person = self.dinner(food, stock, **options)[0]
+                self.assertEqual(person["food"], level)
+                self.assertEqual(person["death"], None if level >= 0 else 2)
+
+    def test_dinner_eats_older_fish_and_keeps_the_reserve(self):
+        person, eaten, spoiled = self.dinner(3, [("other", 2), ("other", 1), ("other", 2)])
+        self.assertEqual((eaten, spoiled, [s["id"] for s in person["stock"]]), ([1], [], [0, 2]))
+        # Without the bonus a preferred fish has no extra value, so the oldest still goes first.
+        self.assertEqual(self.dinner(3, [("favorite", 2), ("other", 1)])[1], [1])
+        self.assertEqual(self.dinner(2, [("other", 1), ("favorite", 2)], bonus=True)[1], [1, 0])
+
+    def test_built_in_rules_follow_the_food_supply(self):
+        offer = {"product_type": "H", "price": 40, "starting_price": 40, "prices_if_unsold": [33, 26, 19, 15]}
+        for food, fish, bonus, action in ((1, 0, False, "BUY"), (0, 1, False, "BUY"), (0, 1, True, "WAIT"),
+                                          (3, 1, False, "WAIT")):
+            buyer = {"budget": 60, "preference": "T", "personality": "cautious", "hunger": 0, "food": food,
+                     "inventory": {"H": 0, "S": 0, "T": fish}, "preferred_bonus": bonus, "policy": "frugal",
+                     "scarcity": False}
+            with self.subTest(food=food, fish=fish, bonus=bonus):
+                self.assertEqual(advise(offer, buyer)["action"], action)
+        self.assertEqual(food_supply({**buyer, "food": 1, "preferred_bonus": True}), 3)
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "offline-only"})
     @patch("gemini_reasoning.urlopen")
@@ -76,7 +120,7 @@ class EconomyTests(unittest.TestCase):
         day, = simulate(config, live)
         live.finish()
         transport.assert_called_once()
-        self.assertIn("hunger_limit", json.loads(transport.call_args.args[0].data)
+        self.assertIn("preferred_bonus", json.loads(transport.call_args.args[0].data)
                       ["systemInstruction"]["parts"][0]["text"])
         self.assertEqual(live.remaining, 9)
         self.assertEqual(day["lots"][0]["winner"], 1)
@@ -85,7 +129,7 @@ class EconomyTests(unittest.TestCase):
             live.begin(config)
 
     def test_settings_validate_ranges(self):
-        for bad in ({"days": True}, {"floor": 40}, {"catch_min": 7}, {"policy": "live"},
+        for bad in ({"days": True}, {"floor": 40}, {"catch_min": 10}, {"hunger_limit": 3}, {"policy": "live"},
                     {"operators": 1}, {"consumers": 0}):
             with self.assertRaises(ValueError):
                 Settings.parse(bad)

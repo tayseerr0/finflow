@@ -1,3 +1,10 @@
+// Consumers who ate tonight. Runs saved under earlier rules also have nights covered by a credit.
+export function fedCount(day) {
+  return (
+    new Set(day.meals.map((m) => m.consumer)).size + day.morning.filter((p) => p.credit).length
+  )
+}
+
 // Each step represents the visible state at its destination. Share unchanged
 // snapshots so long runs and backward seeks never need a second simulation.
 export function daySteps(day, income) {
@@ -58,7 +65,7 @@ export function daySteps(day, income) {
   people = people.map((p) => {
     const stock = p.stock.filter((item) => !consumed.has(item.id))
     const final = day.people[p.id - 1]
-    return { ...p, stock, meals: final.meals, credit: final.credit }
+    return { ...p, stock, food: final.food, meals: final.meals, credit: final.credit }
   })
   add('evening', 'Dinner', 1.8)
   people = day.people.map((p) => (p.death === day.day ? { ...p, death: null } : p))

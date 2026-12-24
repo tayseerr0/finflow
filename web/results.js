@@ -1,3 +1,4 @@
+import { fedCount } from './playback.js'
 const content = document.querySelector('#content')
 const modal = document.querySelector('#modal')
 const historyButton = document.querySelector('#history')
@@ -118,7 +119,7 @@ function daily(run) {
       day.deaths.length,
       day.lots.length,
       sold.length,
-      day.meals.length + day.morning.filter((p) => p.credit).length,
+      fedCount(day),
       day.spoiled.length,
       revenue,
       average(revenue, sold.length),
@@ -160,7 +161,13 @@ function ledger(run) {
     p.meals,
     p.spent,
     p.budget,
-    p.death ? 'Died day ' + p.death : p.hunger ? 'Hungry · ' + p.hunger : 'Fed',
+    p.death
+      ? 'Died day ' + p.death
+      : p.food !== undefined
+        ? 'Food ' + p.food + '/3'
+        : p.hunger
+          ? 'Hungry · ' + p.hunger
+          : 'Fed',
   ])
   const fleet = last.fleet.map((f) => [f.name, f.caught, f.sold, f.caught - f.sold, f.revenue])
   const byFish = Object.entries(species).map(([k, name]) => {
@@ -281,7 +288,7 @@ export function resultsUI({ replay, reset, experiment }) {
         ${trend(run)}${compare(run)}
         <div class="card"><h3>Matched experiment</h3>
         <p class="note">${c.cash} starting coins · +${c.income}/day · Catch ${c.catch_min}–${c.catch_max} · Prices ${c.start}–${c.floor}
-        · ${c.dynamic ? 'Variable' : 'Fixed'} opening · Shelf life ${c.shelf_life} · Hunger limit ${c.hunger_limit}</p>
+        · ${c.dynamic ? 'Variable' : 'Fixed'} opening · Shelf life ${c.shelf_life} · ${c.hunger_limit ? 'Earlier rules, hunger limit ' + c.hunger_limit : 'Food 0–3, 2 per night'}</p>
         <div class="actions"><select id="variant" aria-label="Alternative strategy">${Object.entries(
           policies,
         )
@@ -289,7 +296,7 @@ export function resultsUI({ replay, reset, experiment }) {
           .map(([id, name]) => '<option value="' + id + '">' + name + '</option>')
           .join('')}</select>
         <button id="experiment">Run with same seed</button></div></div>
-        ${c.policy !== 'gemini' ? '<button id="compareFood">Run same seed ' + (c.bonus ? 'without' : 'with') + ' preferred bonus</button>' : ''}
+        ${c.policy !== 'gemini' && !c.hunger_limit ? '<button id="compareFood">Run same seed ' + (c.bonus ? 'without' : 'with') + ' preferred bonus</button>' : ''}
         ${ledger(run)}
         <div class="card"><h3>Daily ledger</h3>${table(dailyFields, daily(run))}</div>
         <div class="card"><h3>Auction log</h3>${table(
@@ -327,7 +334,9 @@ export function resultsUI({ replay, reset, experiment }) {
       get('experiment').onclick = () => {
         const policy = get('variant').value
         modal.close()
-        experiment({ ...c, policy })
+        // The server rejects settings from earlier rules.
+        const { hunger_limit, ...settings } = c
+        experiment({ ...settings, policy })
       }
     }
   }
