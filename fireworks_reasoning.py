@@ -5,6 +5,8 @@ from urllib.request import Request
 from gemini_reasoning import send_request
 
 FIREWORKS_MODEL = "accounts/fireworks/models/deepseek-v4p1-flash-1214"
+# The API page names no default. This is what the model card recommends.
+FIREWORKS_TEMPERATURE = 1.0
 FIREWORKS_ENDPOINT = "https://api.fireworks.ai/inference/v1/chat/completions"
 
 
@@ -20,6 +22,7 @@ def request_fireworks(content, parse, *, instructions, schema, api_key, timeout,
             "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
             # This model otherwise reasons at length first, which is slow and billed as output.
             "reasoning_effort": "none",
+            "temperature": FIREWORKS_TEMPERATURE,
             "max_tokens": max_output_tokens,
         }).encode("utf-8"),
         headers={"Content-Type": "application/json"},
