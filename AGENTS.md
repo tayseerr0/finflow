@@ -10,7 +10,7 @@ FinFlow 2.0 is a local multi-day fish market. LangGraph runs every auction. Foll
 - `experiment.py` regenerates `docs/experiment-tables.md` offline, using the rules in `strategies.py` and the plain-loop engine in `local_auction.py`. `daily_plans.py` holds the one-plan-per-day interface and `decision_checks.py` scores clearly wrong decisions.
 - `auction_merchant.py` holds the merchant reply and schedule checks that both engines share. It must not import LangGraph.
 - `demo/` holds the browser demo files and `tools/build_demo.py` builds the site. `web/backend.js` and `demo/backend.js` must keep the same exports.
-- `tools/` draws the sprites and synthesises the sounds. Change those scripts, not the generated files.
+- `tools/` draws the sprites and synthesises the sounds and music. Change those scripts, not the generated files.
 - `Dockerfile` packages the server and `.github/workflows/ci.yml` tests every pull request.
 - `api.py` is the FastAPI application. It validates settings, limits concurrent runs and streams each day to the browser interface in `web/`, which has no build step. `serve.py` launches it locally.
 

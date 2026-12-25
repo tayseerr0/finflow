@@ -36,6 +36,47 @@ class EconomyTests(unittest.TestCase):
             self.assertEqual(remaining, {i["id"] for p in day["people"] for i in p["stock"]})
             self.assertTrue(all(p["budget"] >= 0 for p in day["people"]))
 
+    def test_starting_food(self):
+        self.assertEqual([(p["food"], p["hunger"]) for p in residents(Settings(food=1, consumers=2))], [(1, 1)] * 2)
+        for food, alive in ((2, 12), (1, 0)):
+            day, *_ = simulate(Settings(days=1, food=food, catch_min=0, catch_max=0))
+            self.assertEqual(day["alive"], alive)
+
+    def test_memory_matches_the_recorded_days(self):
+        days = list(simulate(Settings(catch_min=6, catch_max=8, memory=2)))
+        for day in days:
+            for person in day["people"]:
+                if person["death"] is not None:
+                    continue
+                self.assertEqual([m["day"] for m in person["memory"]], list(range(1, day["day"] + 1))[-2:])
+                last = person["memory"][-1]
+                lost = [lot for lot in day["lots"] if lot["winner"] not in (None, person["id"]) and
+                        {"id": person["id"], "action": "BUY"}.items() <= next(
+                            b for b in lot["rounds"][-1] if b["id"] == person["id"]).items()]
+                self.assertEqual((last["lost"], last["hungry"]), (len(lost), person["food"] < 2))
+                for kind in FISH_TYPES:
+                    prices = [lot["price"] for lot in day["lots"] if lot["type"] == kind and lot["winner"]]
+                    self.assertEqual(last["prices"][kind], round(sum(prices) / len(prices)) if prices else None)
+        self.assertFalse(any(p["memory"] for day in simulate(Settings(days=3, memory=0)) for p in day["people"]))
+
+    def test_memory_changes_the_limit(self):
+        def limit(memory, food=2):
+            buyer = {"budget": 99, "preference": "T", "personality": "cautious", "hunger": 0, "food": food,
+                     "inventory": dict.fromkeys(FISH_TYPES, 0), "preferred_bonus": False, "policy": "adaptive",
+                     "scarcity": False, "memory": memory}
+            return max((price for price in range(15, 41) if advise(
+                {"product_type": "H", "price": price, "starting_price": 40, "prices_if_unsold": [15]},
+                buyer)["action"] == "BUY"), default=0)
+
+        def day(price, lost=0, hungry=False):
+            return {"day": 1, "prices": {"H": price, "S": None, "T": None}, "lost": lost, "hungry": hungry}
+        plain = limit([])
+        self.assertGreater(limit([day(40, lost=3)]), plain)
+        self.assertGreater(limit([day(40, hungry=True)]), plain)
+        self.assertEqual(limit([day(plain - 2, lost=3)]), plain - 2)
+        self.assertEqual(limit([day(None, lost=3)]), plain)
+        self.assertEqual(limit([day(15, lost=3)], food=1), 40)
+
     def test_no_catch_stops_at_extinction(self):
         days = list(simulate(Settings(days=6, catch_min=0, catch_max=0)))
         self.assertEqual([d["alive"] for d in days], [12, 0])

@@ -19,7 +19,9 @@ from economy import LIMITS, Settings, simulate  # noqa: E402
 # Everything the simulation imports. None of these may need LangGraph.
 ENGINE = ("auction_merchant.py", "auction_resolver.py", "auction_scenario.py", "economy.py",
           "local_auction.py", "shared_reasoning.py", "demo/bridge.py")
-OPENING = Settings(catch_min=6, catch_max=8)
+PRESETS = {preset["name"]: Settings(**preset["settings"])
+           for preset in json.loads((ROOT / "web/presets.json").read_text(encoding="utf-8"))}
+OPENING = PRESETS["Easy"]
 # Runs are saved by ID, so a fixed one keeps repeat visits from filling the visitor's history.
 OPENING_ID = 1798146000000
 

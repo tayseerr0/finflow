@@ -10,7 +10,9 @@ falls by 2, then you eat fish until it is back to 2. Fish that would spoil tonig
 to 3. Each fish restores 1, or 2 for your preferred species when preferred_bonus is true. A level
 below zero after eating kills you permanently. You earn income every morning. Stock expires after
 shelf_life nights including today. Prefer your favorite fish when you can, and avoid wasting food
-or money. There are days_left days including today. If the price exceeds your budget, WAIT."""
+or money. There are days_left days including today.
+memory lists what you remember of recent days: average sale prices by species, how many sales you bid on
+and lost, and whether you went to bed hungry. If the price exceeds your budget, WAIT."""
 
 # Keep the auction protocol, merchant tendencies and structured output contract.
 INSTRUCTIONS = "\n\n".join(SURVIVAL if p.startswith("Try to obtain") else p

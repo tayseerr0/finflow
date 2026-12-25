@@ -10,11 +10,12 @@ from statistics import fmean, stdev
 
 from daily_plans import daily, rule_planner
 from decision_checks import CHECKS, ask_rule, score
-from economy import DAILY_NEED, FISH_TYPES, FULL, Settings, market, simulate
+from economy import DAILY_NEED, FISH_TYPES, Settings, market, simulate
 from local_auction import run_local_auction
 from strategies import population, rules
 
-DEFAULT = Settings()
+# The published tables compare rules without memory. Keep it off so that they stay reproducible.
+DEFAULT = Settings(memory=0)
 SCARCITY = replace(DEFAULT, catch_min=6, catch_max=8)
 RULES = {"adaptive": "Adaptive survival", "frugal": "Frugal bidding", "collection": "Original collection",
          "grabber": "Grabber", "random": "Random bidding"}
@@ -69,7 +70,7 @@ def shared_catch(config):
 
     Fish first go where they save the most lives, then to the hungriest.
     """
-    levels = [FULL] * config.consumers
+    levels = [config.food] * config.consumers
     for day in range(1, config.days + 1):
         _, catches = market(config, day, [], dict.fromkeys(FISH_TYPES, config.start), 1)
         fish = sum(catches)

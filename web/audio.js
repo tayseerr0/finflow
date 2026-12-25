@@ -1,9 +1,13 @@
-// One local audio sprite keeps playback independent of the network and provider.
-const ranges = await fetch('sounds.json').then((r) => r.json())
+// Two local audio sprites keep playback independent of the network and provider.
+const [ranges, parts] = await Promise.all(
+  ['sounds.json', 'music.json'].map((file) => fetch(file).then((r) => r.json())),
+)
+const music = document.querySelector('#music')
 const ambience = document.querySelector('#ambience')
 const effects = document.querySelector('#effects')
-let context, buffer, background, foreground, current
+let context, buffer, output, score, background, foreground, current, sleep
 let running = false
+const stems = new Map()
 const loops = new Map()
 const active = new Set()
 
@@ -14,10 +18,11 @@ function fade(gain, value, seconds) {
 
 function volumes() {
   if (!context) return
+  fade(score.gain, music.valueAsNumber / 100, 0.04)
   fade(background.gain, ambience.valueAsNumber / 100, 0.04)
   fade(foreground.gain, effects.valueAsNumber / 100, 0.04)
 }
-ambience.oninput = effects.oninput = volumes
+music.oninput = ambience.oninput = effects.oninput = volumes
 
 let playbackSpeed = 1
 function play(key, volume, delay = 0, loop = false) {
@@ -47,13 +52,51 @@ function play(key, volume, delay = 0, loop = false) {
   }
 }
 
+// The parts are the same length and start together, so any mix of them stays in time.
+function startMusic(audio) {
+  const start = context.currentTime + 0.05
+  for (const [key, [offset, length]] of Object.entries(parts)) {
+    const source = context.createBufferSource()
+    source.buffer = audio
+    source.loop = true
+    source.loopStart = offset
+    source.loopEnd = offset + length
+    const channel = context.createGain()
+    channel.gain.value = 0
+    source.connect(channel).connect(score)
+    source.start(start, offset)
+    stems.set(key, channel.gain)
+  }
+  mixMusic(current)
+}
+
+// Guitar runs through the day. The flute joins it in the morning and for two sales in every
+// four, the marimba plays for the market, and a lullaby takes over from dinner.
+function mixMusic(scene) {
+  if (!stems.size) return
+  const { phase, event, day, lot } = scene || {}
+  const auction = phase === 'auction'
+  const late = phase === 'evening' || phase === 'night'
+  const grief = event === 'Night' && day.deaths.length
+  const mix = {
+    base: !scene || phase === 'night' ? 0 : late ? 0.4 : auction ? 0.8 : 1,
+    tune: phase === 'morning' ? 1 : auction && day.lots.indexOf(lot) % 4 > 1 ? 0.8 : 0,
+    groove: auction ? 1 : phase === 'gathering' ? 0.6 : 0,
+    lullaby: !late ? 0 : grief ? 0.35 : 1,
+  }
+  for (const [key, gain] of stems) fade(gain, mix[key], 0.7)
+}
+
 export function unlock() {
   if (context || !window.AudioContext) return
   context = new AudioContext()
-  background = context.createGain()
-  foreground = context.createGain()
-  background.connect(context.destination)
-  foreground.connect(context.destination)
+  output = context.createGain()
+  output.connect(context.destination)
+  ;[score, background, foreground] = [0, 1, 2].map(() => {
+    const channel = context.createGain()
+    channel.connect(output)
+    return channel
+  })
   volumes()
   fetch('harbor.mp3')
     .then((r) => r.arrayBuffer())
@@ -67,18 +110,30 @@ export function unlock() {
     .catch(() => {
       document.querySelector('#sound summary').textContent = 'Audio unavailable'
     })
+  // The game plays on without music if this file fails.
+  fetch('music.mp3')
+    .then((r) => r.arrayBuffer())
+    .then((bytes) => context.decodeAudioData(bytes))
+    .then(startMusic)
+    .catch(() => {
+      music.disabled = true
+    })
 }
 
 export function soundRunning(on) {
   if (!context || on === running) return
   running = on
+  // A short fade keeps the music from being cut off mid-note.
+  clearTimeout(sleep)
+  fade(output.gain, on ? 1 : 0, 0.04)
   if (on) context.resume()
-  else context.suspend()
+  else sleep = setTimeout(() => context.suspend(), 200)
 }
 
 export function soundStep(scene, cue = true, speed = 1) {
   current = scene
   playbackSpeed = speed
+  mixMusic(scene)
   if (!buffer) return
   if (!cue || !scene) {
     for (const source of active) source.stop()

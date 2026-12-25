@@ -2,7 +2,7 @@
 
 The demo is a static site. Python runs in the visitor's browser through [Pyodide](https://pyodide.org), so there is no server, account or installation.
 
-- **Opening run:** the page starts with a recorded Scarcity run while Python loads. LangGraph produced it when the site was built.
+- **Opening run:** the page starts with a recorded run of Easy while Python loads. LangGraph produced it when the site was built.
 - **Visitor runs:** these use the plain-loop engine in `local_auction.py`, because LangGraph depends on packages that Pyodide does not provide. The results page names the engine that produced each run.
 - **Gemini:** not available. A public page cannot keep an API key secret.
 - **First load:** the browser downloads Pyodide from the jsDelivr CDN, about 6 MB compressed. If that fails, the recorded run still plays.

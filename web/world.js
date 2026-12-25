@@ -412,8 +412,8 @@ function route(actor, role, scene) {
     return [from, start, event === 'Return home' ? ease(clamp(progress * 1.3)) : 1]
   return [start, dock, 1]
 }
-// Between steps everyone strolls around the spot where the simulation left them. This is only for
-// show: it never touches the recorded run, and they walk back as soon as the next step starts.
+// People stroll around the island in the morning, until they gather for the auction, and again
+// after dinner, until they sleep. This is only for show and never touches the recorded run.
 const strolls = new Map()
 const spots = new Map()
 const goals = new Map()
@@ -499,17 +499,18 @@ function place(actor, role, scene, delta = 0) {
   const x = mix(from[0], to[0], t)
   const y = mix(from[1], to[1], t)
   const fishing = role === 'fisher' && (phase === 'preview' || (phase === 'morning' && t === 1))
-  // Anyone on a pier, behind the counter or on the podium has a job to do and stays put.
-  const busy = fishing || role === 'manager' || to === COUNTER
   const key = role + actor.id
+  const free = (consumer && phase === 'morning') || scene.event === 'Hunger'
+  // The walk to the auction starts wherever a stroll ended. After that everyone keeps their place.
+  if (!free && phase !== 'gathering') strolls.delete(key)
   const s = stroll(
     key,
     x,
     y,
-    (scene.roaming || (consumer && phase === 'morning')) && !travelling && !busy,
+    free,
     delta,
-    // Keep room for the coin signs in the morning.
-    phase === 'morning' ? 30 : 15,
+    // Keep room for the coin signs and food bars above their heads.
+    30,
   )
   const dx = travelling ? to[0] - from[0] : s.dx
   const dy = travelling ? to[1] - from[1] : s.dy

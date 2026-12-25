@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Learn",
+    "mood": "Start here",
+    "icon": "fishing_boat",
+    "about": "One boat, four neighbors and three short days. Tips explain each step the first time it happens.",
+    "minutes": 5,
+    "guided": true,
+    "settings": { "seed": 46, "fishers": 1, "consumers": 4, "days": 3, "catch_max": 8 }
+  },
+  {
+    "name": "Easy",
+    "mood": "Lean Season",
+    "icon": "tuna",
+    "about": "There is not quite enough fish, but neighbors remember past prices and stay calm.",
+    "minutes": 26,
+    "settings": { "seed": 41, "days": 7, "cash": 45, "income": 45, "catch_min": 5, "catch_max": 8 }
+  },
+  {
+    "name": "Medium",
+    "mood": "Stormy Seas",
+    "icon": "seagull",
+    "about": "Full nets one day, almost nothing the next. One bad day can empty the island.",
+    "minutes": 24,
+    "settings": { "seed": 45, "days": 7, "catch_min": 0, "catch_max": 12 }
+  },
+  {
+    "name": "Hard",
+    "mood": "Bidding War",
+    "icon": "coin_gold",
+    "about": "Too little fish, and nobody remembers yesterday. Prices climb until the purses are empty.",
+    "minutes": 24,
+    "settings": { "seed": 41, "days": 7, "cash": 45, "income": 45, "catch_min": 5, "catch_max": 8, "memory": 0 }
+  }
+]

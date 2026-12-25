@@ -111,7 +111,7 @@ class DailyPlanTests(unittest.TestCase):
                     self.assertTrue(compare_plan((varied(number), name))[0])
 
     def test_plan_reduces_replies(self):
-        self.assertEqual(compare_plan((Settings(), "adaptive")), (True, 6180, 120))
+        self.assertEqual(compare_plan((Settings(memory=0), "adaptive")), (True, 6180, 120))
 
     def test_plan_is_applied_by_stock_and_budget(self):
         def act(kind, price, food=1, stock=0, budget=100, **changes):

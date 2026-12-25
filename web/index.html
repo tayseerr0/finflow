@@ -14,66 +14,82 @@
       <div class="brand">
         <h1>FinFlow<span>2.0</span></h1>
       </div>
-      <form class="panel" id="settings">
+      <nav class="panel" id="menu" aria-label="Main menu">
+        <button type="button" class="primary" data-go="markets">Watch a market</button>
+        <button type="button" disabled>Play <small>Coming later</small></button>
+        <button type="button" id="history" hidden>Past runs</button>
+        <button type="button" data-go="mixer">Sound</button>
+      </nav>
+      <section class="panel" id="mixer" hidden>
         <h2>
-          New simulation
-          <button
-            type="button"
-            class="icon"
-            id="reset"
-            title="Restore defaults"
-            aria-label="Restore defaults"
-          >
-            ↺
-          </button>
+          <button type="button" class="icon" data-go="menu" aria-label="Back to the main menu">◀</button>
+          Sound
         </h2>
-        <section>
-          <label class="stack"
-            >Bidding strategy
-            <select name="policy">
-              <option value="adaptive">Adaptive survival</option>
-              <option value="frugal">Frugal bidding</option>
-              <option value="baseline">Original collection policy</option>
-            </select>
-          </label>
-          <div id="primary"></div>
-          <div class="presets">
-            <button
-              type="button"
-              id="scarcity"
-              title="Three fishermen catch 6 to 8 fish each, so some nights there is not enough for all 12 consumers"
-            >
-              Scarcity · fewer fish
-            </button>
-            <button type="button" id="pilot" hidden>Gemini demo</button>
-          </div>
-          <label><input type="checkbox" name="bonus" /> Preferred fish restores 2 food</label>
-          <details id="advanced">
-            <summary>Economic settings</summary>
-            <div id="economy"></div>
-            <label><input type="checkbox" name="dynamic" /> Adjust opening prices daily</label>
-          </details>
-          <label class="seed"
-            >Random seed
-            <span
-              ><input type="number" name="seed" required /><button
-                type="button"
-                id="shuffle"
-                class="icon"
-                title="Randomize seed"
-                aria-label="Randomize seed"
+      </section>
+      <form class="panel" id="settings" hidden>
+        <div id="markets">
+          <h2>
+            <button type="button" class="icon" data-go="menu" aria-label="Back to the main menu">◀</button>
+            Pick a market
+          </h2>
+          <div id="presets"></div>
+        </div>
+        <div id="advanced" hidden>
+          <h2>
+            <button type="button" class="icon" data-go="markets" aria-label="Back to the markets">◀</button>
+            Advanced settings
+          </h2>
+          <div class="fields">
+            <div class="row">
+              <span id="based"></span>
+              <button type="button" id="undo">Undo changes</button>
+            </div>
+            <div id="tabs">
+              <button type="button" data-tab="market">Market</button>
+              <button type="button" data-tab="food">Food</button>
+              <button type="button" data-tab="money">Money</button>
+            </div>
+            <div id="market-fields">
+              <div class="row">
+                <label for="field-policy">Bidding style</label>
+                <select id="field-policy" name="policy">
+                  <option value="adaptive">Adaptive</option>
+                  <option value="frugal">Frugal</option>
+                  <option value="baseline">Original</option>
+                </select>
+              </div>
+            </div>
+            <div id="food-fields" hidden>
+              <label class="row"
+                >Favorite fish restores 2 food <input type="checkbox" name="bonus"
+              /></label>
+            </div>
+            <div id="money-fields" hidden>
+              <label class="row"
+                >Opening prices follow demand <input type="checkbox" name="dynamic"
+              /></label>
+            </div>
+            <div class="row" id="seed">
+              <label for="field-seed">Random seed <small>Repeats a run</small></label>
+              <span class="stepper"
+                ><input type="number" id="field-seed" name="seed" required /><button
+                  type="button"
+                  id="shuffle"
+                >
+                  Shuffle
+                </button></span
               >
-                ⚄
-              </button></span
-            ></label
-          >
+            </div>
+          </div>
+        </div>
+        <div class="start">
           <p id="validation" role="alert"></p>
-          <button id="launch" class="primary" type="submit">
-            <i class="play"></i> Start simulation
+          <button id="launch" class="primary" type="submit"><i class="play"></i> Start</button>
+          <button type="button" class="link" id="customize" data-go="advanced">
+            Advanced settings
           </button>
           <p id="engine" class="note"></p>
-          <button id="history" type="button" hidden>Run history</button>
-        </section>
+        </div>
       </form>
     </main>
 
@@ -115,13 +131,19 @@
         <details id="sound">
           <summary aria-label="Sound settings" title="Sound settings">Sound</summary>
           <div class="hud">
+            <label>Music<input id="music" type="range" min="0" max="100" value="60" /></label>
             <label>Ambience<input id="ambience" type="range" min="0" max="100" value="85" /></label>
             <label>Effects<input id="effects" type="range" min="0" max="100" value="85" /></label>
           </div>
         </details>
         <input id="seek" type="range" min="0" value="0" max="0" aria-label="Seek computed events" />
       </div>
-      <button id="invite" hidden>Recorded run · Try your own settings</button>
+      <button id="invite" hidden>Recorded run · Pick your own market</button>
+      <div id="tip" class="hud" role="status" hidden>
+        <p></p>
+        <button id="continue" class="primary">Continue</button>
+        <button id="quiet">No more tips</button>
+      </div>
       <button id="unfollow" hidden>Return to overview</button>
       <div id="tooltip" hidden></div>
       <aside id="inspector" class="hud" hidden></aside>
