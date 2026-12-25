@@ -64,24 +64,67 @@ python pilot.py --show 4 runs/pilot-gemini-X.jsonl # what the model saw and answ
 
 ### Results so far
 
-Tayseer ran prompts 1 and 2 on 24 December 2026. The mistakes and stops cover the 99 scenarios that all four runs answered.
+Tayseer ran prompts 1 and 2 on 24 December 2026 and prompt 3 on 25 December. Every row has 100 scenarios.
 
-| Model | Prompt | Usable after one retry | Median time | Cost | Stops before two nights are covered | Says it is safe while starving |
-| --- | --- | --- | --- | --- | --- | --- |
-| Gemini 3.5 Flash-Lite | 1 | 100 of 100 | 1.13 s | $0.039 | 88 of 89 | 4 of 50 |
-| Gemini 3.5 Flash-Lite | 2 | 99 of 100 | 0.73 s | $0.045 | 88 of 89 | 1 of 50 |
-| DeepSeek V4.1 Flash | 1 | 100 of 100 | 0.91 s | $0.017 | 7 of 89 | 1 of 50 |
-| DeepSeek V4.1 Flash | 2 | 100 of 100 | 0.94 s | $0.019 | 2 of 89 | 0 of 50 |
+| Model | Prompt | Usable after one retry | Median time | Cost | Stops before two nights are covered |
+| --- | --- | --- | --- | --- | --- |
+| Gemini 3.5 Flash-Lite | 1 | 100 | 1.13 s | $0.039 | 89 of 90 |
+| Gemini 3.5 Flash-Lite | 2 | 99 | 0.73 s | $0.045 | 88 of 89 |
+| Gemini 3.5 Flash-Lite | 3A, baseline | 100 | 1.20 s | $0.082 | 30 of 90 |
+| Gemini 3.5 Flash-Lite | 3B, others shown | 100 | 1.26 s | $0.085 | 28 of 90 |
+| Gemini 3.5 Flash-Lite | 3C, no steps | 99 | 0.99 s | $0.051 | 89 of 89 |
+| DeepSeek V4.1 Flash | 1 | 100 | 0.91 s | $0.017 | 7 of 90 |
+| DeepSeek V4.1 Flash | 2 | 100 | 0.94 s | $0.019 | 2 of 90 |
+| DeepSeek V4.1 Flash | 3A, baseline | 100 | 1.21 s | $0.032 | 1 of 90 |
+| DeepSeek V4.1 Flash | 3B, others shown | 100 | 1.37 s | $0.033 | 1 of 90 |
+| DeepSeek V4.1 Flash | 3C, no steps | 100 | 0.99 s | $0.022 | 0 of 90 |
 
-- **Prompt 1** gave no goal, left the model to add up its own food supply, and did not explain hunger, preferences or personalities.
-- **Prompt 2** fixed those gaps. The bidding style barely changed, so the contrast between the models did not come from them: Gemini plans for one night and DeepSeek builds a reserve.
-- **Prompt 2 also caused a new mistake.** Gemini wrongly called it the last day in 6 scenarios, against none before.
-- **Prompt 3** is the current one. It rewords the last day, adds yesterday's prices and the reasoning steps, and has the three variants. It has not been run yet. Compare its variants with each other. Against prompt 2 it changes several things at once.
+**Knowing that others are starving did not clearly change the bids.** In the main test, boldness changed by 0.01 ± 0.03 for Gemini and -0.02 ± 0.05 for DeepSeek, on a scale from 0 (floor) to 1 (opening price). The prompt tells the model to survive, so this does not show that a model ignores others in general.
+
+**The reasoning steps changed Gemini a lot.** Without them, a safe Gemini consumer bought nothing more in 48 of 49 scenarios. With them, it always wanted more food:
+
+| Model | Consumer | Change in food wanted, 3A minus 3C | Change in boldness |
+| --- | --- | --- | --- |
+| Gemini | Safe, others starving | 2.87 ± 0.61 | 0.45 ± 0.06 |
+| Gemini | Safe, nobody else starving | 2.16 ± 0.27 | 0.25 ± 0.05 |
+| Gemini | Starving | 0.90 ± 0.25 | 0.10 ± 0.05 |
+| DeepSeek | Safe, others starving | -0.13 ± 0.67 | 0.05 ± 0.06 |
+| DeepSeek | Safe, nobody else starving | 0.15 ± 0.73 | 0.01 ± 0.09 |
+| DeepSeek | Starving | -0.44 ± 0.38 | -0.04 ± 0.07 |
+
+For safe Gemini consumers the change comes from when it stops, not from what it pays: its price limits themselves moved by only 0.02 ± 0.02. So planning for one night is how Gemini answers a direct question, not a fixed habit. The steps ask how many nights to cover, which may prompt it to plan ahead. The pilot does not show which step mattered.
+
+**Gemini often fails to carry out its own plan.** Neither model misread a fact or drew a wrong conclusion from one. But Gemini named a food target too low for the nights it wanted in 50 of 100 plans in 3A and 42 in 3B, against 3 and 2 for DeepSeek. In 45 of those 92 plans the target equals the number of nights, as if one food covered one night. In another 29 it equals the food still to buy, not the total. Both are guesses at the cause. Either way, code stops bidding at the target, so the consumer ends short of its plan.
+
+Earlier prompts:
+
+- **Prompt 1** gave no goal, left the model to add up its own food supply, and did not explain hunger, preferences or personalities. Five starving consumers were called safe.
+- **Prompt 2** fixed those gaps. Only one starving consumer was called safe, but Gemini wrongly called it the last day in 6 scenarios.
+- **Prompt 3** reworded the last day and added yesterday's prices, the steps and the variants. It changed several things at once, so compare its variants with each other and not with prompt 2.
 
 Each personality meets different scenarios, so the pilot does not measure the effect of personality.
 
+## Whole markets with AI consumers
+
+The pilot asks about single days. `ai_markets.py` lets one model plan for all 12 consumers through whole Scarcity markets, where every bid changes prices and food for the days after.
+
+```sh
+python ai_markets.py                                 # size and cost, no calls
+python ai_markets.py --run gemini --max-requests 480 # spends quota, run again to continue
+python ai_markets.py --run fireworks --max-requests 600
+python ai_markets.py --report runs/market-*.jsonl
+```
+
+- **Main measure, fixed before the run:** how many of 12 survive, against the adaptive and frugal rules on the same four seeds. The seeds are the first four of the offline experiments.
+- **Prompt:** variant 3A of the pilot, unchanged.
+- **Interruptions:** every plan is saved at once. The simulation is deterministic, so the same command replays the saved plans and carries on. A lost connection, an outage or a used-up quota pauses the run and is never held against a consumer. An answer that is broken twice counts as no plan for that day.
+- **Version:** a run stores its Git commit and a fingerprint of the rules and the prompt. If the rules change, old runs are refused instead of being mixed with new ones.
+- **Limit:** four markets show large differences, such as a price race. They cannot rank two models that end close together.
+
+It has not been run yet.
+
 ## Limits
 
-- The market results describe fixed rules. The pilot asks models for single plans, so no model has played a full market yet.
+- The market results describe fixed rules. The pilot asks models for single plans, and `ai_markets.py` runs whole markets.
 - The shared-catch reference ignores money and storage, so it is not a proven maximum.
 - Only supply was varied. Prices, incomes and population were not, and the price race depends on income.
