@@ -1,6 +1,6 @@
 import { resetCamera, cameraGesture, render, pick, drawFish } from './world.js'
 import { defaults, limits, live, engine, note, opening, simulate } from './backend.js'
-import { save, resultsUI } from './results.js'
+import { save, show, resultsUI } from './results.js'
 import { daySteps, fedCount } from './playback.js'
 import { unlock, soundStep, soundRunning } from './audio.js'
 const $ = (selector) => document.querySelector(selector)
@@ -259,8 +259,7 @@ let holding = false
 function pause(value, manual = false) {
   holding = manual
   paused = value
-  $('#pause').textContent = value || single ? '▶' : 'Ⅱ'
-  $('#pause').ariaLabel = value || single ? 'Play' : 'Pause'
+  $('#pause').textContent = value || single ? '▶ Play' : 'Ⅱ Pause'
   $('#game').dataset.playback = value ? 'paused' : single ? 'step' : 'playing'
 }
 function status() {
@@ -280,23 +279,26 @@ function seek(i, settled = false, cue = true) {
   $('#back').disabled = index === 0
   $('#seek').value = i
   $('#tooltip').hidden = true
-  const { day, lot, people, fleet, outcome, price, round, bids } = scene
+  const { day, lot, people, fleet, outcome, price, round, bids, tied } = scene
   const alive = people.filter((p) => !p.death)
   $('#phase').innerHTML = `Day ${day.day}/${run.config.days} <strong>${scene.event}</strong>`
   $('#resources').innerHTML =
-    `<span title="Surviving consumers">${art('heart')}${alive.length}/${people.length}</span>
-    <span title="Total market revenue">${art('coin_gold')}${sum(fleet, 'revenue')}</span>
-    <span title="Fish sold today">${art('tuna')}${sum(fleet, 'sold') - sum(day.fleet_start, 'sold')}/${scene.event === 'Fishing' ? '…' : day.lots.length}</span>`
+    `<span title="Surviving consumers">${art('heart')}${alive.length}/${people.length} <small>alive</small></span>
+    <span title="Coins the fishermen have earned so far">${art('coin_gold')}${sum(fleet, 'revenue')} <small>in sales</small></span>
+    <span title="Fish sold today">${art('tuna')}${sum(fleet, 'sold') - sum(day.fleet_start, 'sold')}/${scene.event === 'Fishing' ? '…' : day.lots.length} <small>sold today</small></span>`
   const fed = fedCount(day)
   const market = $('#market')
   market.textContent = ''
   if (scene.event === 'Catch')
     market.textContent = day.catches.map((count, i) => fleet[i].name + ' × ' + count).join(' · ')
   if (scene.event === 'Dinner')
-    market.textContent = fed + ' fed · ' + (alive.length - fed) + ' missed dinner'
+    market.textContent = fed + ' ate · ' + (alive.length - fed) + ' had nothing to eat'
   if (scene.event === 'Hunger')
     market.textContent =
-      alive.filter((p) => p.hunger).length + ' hungry · ' + day.spoiled.length + ' spoiled'
+      alive.filter((p) => p.hunger).length +
+      ' still short of food after dinner · ' +
+      day.spoiled.length +
+      ' fish spoiled'
   if (scene.event === 'Night')
     market.textContent = day.deaths.length
       ? 'Died · ' + day.deaths.map((id) => people[id - 1].name).join(', ')
@@ -305,15 +307,22 @@ function seek(i, settled = false, cue = true) {
   if (lot) {
     let label = 'Presenting'
     if (round) label = 'Round ' + round
+    if (scene.event === 'Tie') label = tied.length + ' equal bids'
     if (scene.event === 'Winner') label = 'Winner · ' + people[lot.winner - 1].name
     if (outcome) label = lot.winner ? 'Sold to ' + people[lot.winner - 1].name : 'Discarded'
     const missing = bids?.filter((b) => b.action === 'NO_DECISION').length
     const count =
       scene.event === 'Decisions'
         ? bids.filter((b) => b.action === 'BUY').length +
-          ' bids' +
+          ' want it · ' +
+          bids.filter((b) => b.action === 'WAIT').length +
+          ' wait' +
           (missing ? ' · ' + missing + ' missing' : '')
-        : ''
+        : scene.event === 'Tie'
+          ? 'Winner picked at random'
+          : tied
+            ? 'Random pick from ' + tied.length
+            : ''
     market.innerHTML = `<canvas width="16" height="16"></canvas>
       <span>${fish[lot.type]} #${lot.product} <small>${fleet[lot.fisher - 1].name}</small></span>
       ${price ? '<strong>' + art('coin_gold', 20) + price + '</strong>' : ''}
@@ -366,13 +375,6 @@ function step(direction) {
   jump = null
   single = false
   if (!frames.length) return
-  if (direction > 0 && scene.progress < 1) {
-    elapsed = scene.duration
-    scene.progress = 1
-    pause(true, true)
-    status()
-    return
-  }
   if (direction < 0 && index === 0) return
   if (direction > 0 && index + 1 === frames.length) {
     jump = 'step'
@@ -398,7 +400,32 @@ $('#seek').oninput = (e) => {
   single = false
   seek(+e.target.value, paused, false)
 }
-$('#home').onclick = home
+// Leaving a run takes a second, deliberate click, so that this button never loses one.
+$('#home').onclick = () => {
+  const resume = !paused && !single
+  jump = null
+  single = false
+  pause(true)
+  if (run.days.length) status()
+  show(
+    'Paused',
+    `<div class="actions"><button id="resume" class="primary">${resume ? 'Resume' : 'Back to the island'}</button>
+    <button id="restart" ${frames.length ? '' : 'disabled'}>Watch from day 1</button>
+    <button id="leave">New simulation</button></div>
+    <p class="note">New simulation ends this one and goes back to the settings.</p>`,
+    true,
+  )
+  $('#resume').onclick = () => {
+    $('#modal').close()
+    if (resume) pause(false)
+  }
+  $('#restart').onclick = () => {
+    $('#modal').close()
+    pause(false)
+    seek(0)
+  }
+  $('#leave').onclick = home
+}
 $('#invite').onclick = home
 $('#stats').onclick = () => showResults('results', run)
 for (const [id, kind] of [
@@ -593,6 +620,8 @@ function animate(now) {
   }
   if (holding && !$('#modal').open) clock += dt
   scene.follow = following
+  scene.roaming = holding
+  scene.speed = Number($('#speed').value)
   const buffering = index === frames.length - 1 && scene.progress === 1 && run?.seconds === null
   soundRunning(
     !!frames.length &&

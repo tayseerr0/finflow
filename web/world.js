@@ -5,11 +5,14 @@ const atlas = new Image()
 atlas.src = 'harbor.png'
 const [rects] = await Promise.all([fetch('harbor.json').then((r) => r.json()), atlas.decode()])
 const ground = document.createElement('canvas')
-ground.width = 640
-ground.height = 440
+ground.width = 800
+ground.height = 520
 let c = ground.getContext('2d')
-c.translate(320, 220)
+c.translate(400, 260)
 c.imageSmoothingEnabled = false
+// Half the width and height of the island.
+const RX = 300
+const RY = 168
 let time = 0
 let seed = 5392
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -48,9 +51,9 @@ function shadow(x, y, w = 10) {
   box(x - w / 2 + 2, y - 3, w - 4, 5, '#392c4326')
 }
 function coast(x, y) {
-  const angle = Math.atan2(y / 132, x / 238)
+  const angle = Math.atan2(y / RY, x / RX)
   return (
-    Math.hypot(x / 238, y / 132) +
+    Math.hypot(x / RX, y / RY) +
     0.029 * Math.sin(7 * angle) +
     0.021 * Math.cos(11 * angle) +
     0.015 * Math.sin(15 * angle)
@@ -58,8 +61,8 @@ function coast(x, y) {
 }
 function shore() {
   // Paint from offshore shallows up to two stepped beach terraces.
-  for (let y = -175; y < 176; y += 3)
-    for (let x = -294; x < 294; x += 3) {
+  for (let y = -222; y < 223; y += 3)
+    for (let x = -372; x < 372; x += 3) {
       const r = coast(x, y)
       const land = coast(x, y + 5)
       let color
@@ -76,13 +79,13 @@ function shore() {
       else continue
       box(x, y, 3, 3, color)
     }
-  for (let y = -140; y < 130; y += 16)
-    for (let x = -240; x < 240; x += 16) {
+  for (let y = -172; y < 172; y += 16)
+    for (let x = -304; x < 304; x += 16) {
       if (coast(x + 8, y + 13) < 0.79) tile(rand() < 0.75 ? 0 : 1, x, y)
     }
-  for (let i = 0; i < 3200; i++) {
-    const x = Math.floor(rand() * 536) - 268,
-      y = Math.floor(rand() * 310) - 155
+  for (let i = 0; i < 5100; i++) {
+    const x = Math.floor(rand() * 676) - 338,
+      y = Math.floor(rand() * 396) - 198
     const r = coast(x, y)
     if (r < 0.845) {
       box(x, y, 2, 1, rand() < 0.5 ? '#b8e566' : '#70b054')
@@ -115,32 +118,38 @@ function pier(x, y, h) {
   for (const dx of [-8, 8]) sprite('planks_bottom', x + dx, y + h)
 }
 const homes = [
-  [-142, -29],
-  [139, -29],
-  [-170, 35],
-  [174, 35],
-  [-78, -82],
-  [74, -82],
+  [-158, -42],
+  [158, -42],
+  [-228, 30],
+  [228, 30],
+  [-92, -98],
+  [92, -98],
+  [-170, 92],
+  [170, 92],
 ]
 const decor = []
+// Where nobody strolls, as [left, top, right, bottom]: inside scenery, or hidden right behind it.
+const solid = [[-84, -72, 84, -12]]
 function prop(key, x, y, scale = 1) {
+  const half = (rects[key][2] * scale) / 2
+  if (!key.startsWith('flower'))
+    solid.push([x - half - 5, y - Math.max(7, rects[key][3] * scale - 7), x + half + 5, y + 6])
   decor.push({ x, y, draw: () => sprite(key, x, y, scale) })
 }
 function build() {
   shore()
-  path(-176, 32, 352, 14)
-  path(-148, -32, 296, 12)
+  path(-240, 32, 480, 14)
+  path(-172, -40, 344, 14)
   for (const side of [-1, 1]) {
-    path(side * 136 - 6, -30, 12, 70)
-    path(side * 76 - 6, -83, 12, 190)
-    path(side * 168 - 6, 32, 12, 39)
-    path(side * 76 - 6, 65, 90, 10)
+    path(side * 158 - 6, -40, 12, 80)
+    path(side * 82 - 6, -96, 12, 238)
+    path(side > 0 ? 82 : -190, 101, 108, 12)
   }
-  path(-13, 36, 26, 86)
-  path(-8, -90, 16, 62)
-  path(-87, -35, 174, 103)
-  path(-96, -24, 192, 82)
-  for (let k = 0; k < 6; k++) {
+  path(-13, 36, 26, 114)
+  path(-8, -100, 16, 72)
+  path(-87, -35, 174, 118)
+  path(-96, -24, 192, 97)
+  for (let k = 0; k < homes.length; k++) {
     const [x, y] = homes[k]
     prop(
       [
@@ -150,57 +159,53 @@ function build() {
         'house_small_red',
         'house_small_green',
         'house_small_red',
+        'house_small_green',
+        'house_small_blue',
       ][k],
       x,
       y,
       0.9,
     )
-    prop('flower_pot_red', x + 19, y + 1, 0.9)
-    prop('barrel', x - 22, y + 1, 0.8)
+    prop('flower_pot_red', x + 24, y - 1, 0.9)
+    prop('barrel', x - 26, y - 1, 0.8)
   }
-  prop('inn', 0, -84, 0.88)
+  prop('inn', 0, -96, 0.88)
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 4; i++) prop('fence_h', side * (98 + i * 14), 65, 0.9)
-    for (let i = 0; i < 3; i++) prop('fence_h', side * (105 + i * 14), -10, 0.9)
-    prop('bench', side * 113, 14)
-    prop('lantern_post', side * 93, 36, 1.5)
-    prop('lantern_post', side * 96, -26, 1.5)
-    prop('rock_large', side * 210, 48)
-    prop('bush_flowers_pink', side * 179, 46)
-    prop('tree_round_blossom', side * 194, 6)
-    prop('tree_oak_large', side * 193, -14)
-    prop('tree_apple', side * 154, 73, 0.8)
-    prop('tree_pine', side * 200, 36, 0.9)
-    prop('tree_apple', side * 115, 0, 0.85)
-    prop('tree_oak_large', side * 45, -83, 0.85)
-    prop('tree_pine', side * 116, -66)
-    prop('tree_pine', side * 130, -62, 0.8)
-    prop('tree_pine', side * 145, -61, 0.7)
-    for (const x of [30, 49, 66]) prop('bush_berries', side * x, 83, 0.92)
-    for (const x of [23, 41, 59]) prop('bush_flowers_pink', side * x, -62)
-    for (const x of [98, 113, 128]) prop('bush_flowers_pink', side * x, 59)
-    for (const x of [101, 132, 162]) prop('flowers_mixed', side * x, 26)
-    for (const x of [15, 30]) prop('tree_pine', side * x, -106, 0.84)
-    for (const x of [45, 61]) prop('tree_oak_large', side * x, -98, 0.72)
-    prop('rock_large', side * 176, 76, 0.8)
-    prop('rock_large', side * 227, 8, 0.7)
+    for (let i = 0; i < 4; i++) prop('fence_h', side * (112 + i * 14), 72, 0.9)
+    prop('bench', side * 124, 18)
+    prop('lantern_post', side * 100, 34, 1.5)
+    prop('lantern_post', side * 100, -28, 1.5)
+    prop('tree_apple', side * 116, 0, 0.85)
+    if (side > 0) prop('tree_apple', 118, 90, 0.8)
+    prop('tree_oak_large', side * 48, -98, 0.85)
+    prop('tree_round_blossom', side * 262, 6)
+    prop('tree_oak_large', side * 200, -44)
+    prop('tree_pine', side * 218, -36, 0.9)
+    prop('tree_pine', side * 128, -98)
+    prop('tree_pine', side * 143, -94, 0.8)
+    prop('tree_pine', side * 158, -103, 0.7)
+    prop('tree_pine', side * 270, 38, 0.9)
+    prop('tree_apple', side * 226, 86, 0.8)
+    prop('bush_flowers_pink', side * 270, 50)
+    prop('rock_large', side * 272, 60)
+    prop('rock_large', side * 228, 118, 0.8)
+    prop('rock_large', side * 285, 10, 0.7)
+    for (const x of [30, 49, 66]) prop('bush_berries', side * x, 100, 0.92)
+    for (const x of [23, 41, 59]) prop('bush_flowers_pink', side * x, -66)
+    for (const x of [112, 126, 140]) prop('bush_flowers_pink', side * x, 62)
+    for (const x of [112, 140, 180]) prop('flowers_mixed', side * x, 28)
+    for (const x of [18, 34]) prop('tree_pine', side * x, -128, 0.84)
   }
-  // Tiny Town orchard and railings fill the green edges of the village.
-  for (const x of [-66, -50, 36, 52]) tile(5, x, 84)
-  for (let i = 0; i < 62; i++) {
-    const a = rand() * Math.PI * 2
-    const x = Math.round(Math.cos(a) * 195),
-      y = Math.round(Math.sin(a) * 106)
-    if (Math.abs(x) > 98 && Math.abs(y) > 43 && y < 59) prop('bush_berries', x, y, 0.85)
-  }
-  for (const x of [-76, 0, 76]) {
-    const y = x ? 103 : 114
+  for (const x of [-66, -50, 36, 52]) tile(5, x, 102)
+  for (const x of [-82, 0, 82]) {
+    const y = x ? 138 : 146
     pier(x, y, 48)
-    prop('crate', x - 17, y + 2, 0.88)
-    prop('barrel', x - 30, y + 1)
-    prop('lantern_post', x + 16, y + 3, 1.6)
+    prop('crate', x - 19, y + 2, 0.88)
+    prop('barrel', x - 32, y + 1)
+    prop('lantern_post', x + 18, y + 3, 1.6)
   }
-  decor.push({ x: -113, y: 91, draw: () => sprite('windmill_anim', -113, 91, 0.65, 8, time * 5) })
+  decor.push({ x: -118, y: 100, draw: () => sprite('windmill_anim', -118, 100, 0.65, 8, time * 5) })
+  solid.push([-148, 33, -88, 105])
   decor.push({ x: 0, y: -18, draw: stall })
   for (const side of [-1, 1]) {
     prop('goods_fish', side * 56, -19, 1.25)
@@ -285,8 +290,8 @@ export function cameraGesture(x, y, factor, dx, dy, tracking) {
   const limit = (v, size, range) =>
     Math.max(size / 2 - range * zoom, Math.min(size / 2 + range * zoom, v))
   freeView = {
-    x: limit(x + dx + ((base.x - x) * zoom) / base.zoom, innerWidth, 255),
-    y: limit(y + dy + ((base.y - y) * zoom) / base.zoom, innerHeight, 165),
+    x: limit(x + dx + ((base.x - x) * zoom) / base.zoom, innerWidth, 320),
+    y: limit(y + dy + ((base.y - y) * zoom) / base.zoom, innerHeight, 205),
     zoom,
   }
 }
@@ -306,87 +311,224 @@ function waves() {
       box(x + 2, y, 5, 1, '#defdff')
     }
   }
-  c.drawImage(ground, -320, -220)
-  for (let i = 0; i < 110; i++) {
+  c.drawImage(ground, -400, -260)
+  for (let i = 0; i < 140; i++) {
     const a = i * 2.4,
       r = 1.09 + 0.025 * Math.sin(time + i)
-    const x = Math.cos(a) * 238 * r,
-      y = Math.sin(a) * 132 * r
+    const x = Math.cos(a) * RX * r,
+      y = Math.sin(a) * RY * r
     if (coast(x, y) > 1.04 && Math.sin(time * 1.3 + i) > 0.1) box(x, y, 4 + (i % 4), 1, '#d7ffec')
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++)
-      sprite('buoy_red', side * (146 + i * 17), 113 + Math.sin(time + i) * 2 + i * 4, 0.95)
-    sprite('fishing_boat', side * 110, 153 + Math.sin(time + side) * 2, 2)
+      sprite('buoy_red', side * (190 + i * 17), 146 + Math.sin(time + i) * 2 + i * 4, 0.95)
+    sprite('fishing_boat', side * 118, 190 + Math.sin(time + side) * 2, 2)
   }
-  sprite('fishing_boat', 31, 160 + Math.sin(time) * 2, 1.8)
+  sprite('fishing_boat', 34, 198 + Math.sin(time) * 2, 1.8)
 }
 function seat(id) {
   const n = id - 1
-  return [((n % 6) - 2.5) * 26, 22 + Math.floor(n / 6) * 24]
+  return [((n % 6) - 2.5) * 26, 22 + Math.floor(n / 6) * 27]
 }
-function position(actor, role, scene) {
+// Consumers spend the morning out in the open: on the square, by the stall and along the road.
+const mornings = [
+  [-78, 4],
+  [28, 6],
+  [118, 40],
+  [-26, 52],
+  [78, 50],
+  [-78, 76],
+  [0, 28],
+  [-46, 78],
+  [-78, 28],
+  [78, 4],
+  [0, 112],
+  [-52, 28],
+  [52, 28],
+  [78, 28],
+  [82, 112],
+  [-78, 52],
+  [26, 52],
+  [-26, 6],
+]
+// Where the auction manager stands, on a small podium in front of the stall.
+const PODIUM = [-44, -4]
+const COUNTER = [0, -28]
+function route(actor, role, scene) {
+  const n = actor.id - 1
+  const { phase, progress, lot, event } = scene
+  const p = ease(clamp((progress - 0.025 * (n % 6)) / 0.82))
+  if (role === 'manager') {
+    const door = [0, -88]
+    if (phase === 'morning') return [door, door, 1]
+    if (phase === 'gathering') return [door, PODIUM, p]
+    if (phase === 'evening') return [PODIUM, door, event === 'Return home' ? p : 1]
+    return [PODIUM, PODIUM, 1]
+  }
+  if (role === 'consumer') {
+    // Up to three people per house, standing clear of the trees and of each other.
+    const [x, y] = homes[n % homes.length]
+    const place = Math.floor(n / homes.length)
+    const start = [x + [-15, 15, 0][place], y + [14, 14, 32][place]]
+    const outside = mornings[n]
+    const market = seat(actor.id)
+    if (phase === 'morning') return [outside, outside, 1]
+    if (phase === 'gathering') return [outside, market, p]
+    if (phase === 'evening')
+      return [market, start, event === 'Return home' ? ease(clamp(progress * 1.3)) : 1]
+    return [market, market, 1]
+  }
+  const start = [
+    [-82, 112],
+    [0, 112],
+    [82, 112],
+    [-104, 122],
+    [104, 122],
+  ][n]
+  const dock = [
+    [-82, 172],
+    [0, 180],
+    [82, 172],
+    [-82, 152],
+    [82, 152],
+  ][n]
+  const market = [
+    [-88, -8],
+    [88, -8],
+    [-88, 18],
+    [88, 18],
+    [-88, 46],
+  ][n]
+  if (phase === 'morning')
+    return [start, dock, event === 'Catch' ? 1 : ease(clamp(progress * 1.65))]
+  if (phase === 'gathering') return [dock, market, p]
+  const from = scene.lastSeller === actor.id ? COUNTER : market
+  if (phase === 'auction') {
+    const to = lot?.fisher === actor.id ? COUNTER : market
+    if (event !== 'Offer') return [to, to, 1]
+    return [from, to, ease(clamp(progress * 1.6))]
+  }
+  if (phase === 'evening')
+    return [from, start, event === 'Return home' ? ease(clamp(progress * 1.3)) : 1]
+  return [start, dock, 1]
+}
+// Between steps everyone strolls around the spot where the simulation left them. This is only for
+// show: it never touches the recorded run, and they walk back as soon as the next step starts.
+const strolls = new Map()
+const spots = new Map()
+const goals = new Map()
+const REACH = 46
+const STROLL = 16
+function open(x, y) {
+  if (coast(x, y) > 0.89) return false
+  return !solid.some(([l, t, r, b]) => x > l && x < r && y > t && y < b)
+}
+function clear(x, y, dx, dy) {
+  const steps = Math.ceil(Math.hypot(dx, dy) / 5)
+  for (let i = 1; i <= steps; i++)
+    if (!open(x + (dx * i) / steps, y + (dy * i) / steps)) return false
+  return true
+}
+function stroll(key, x, y, roaming, delta, gap) {
+  let s = strolls.get(key)
+  if (!s)
+    strolls.set(key, (s = { x: 0, y: 0, goal: null, wait: Math.random() * 0.8, dx: 0, dy: 0 }))
+  s.moving = false
+  // Seeking can put someone somewhere else entirely, where the old stroll makes no sense.
+  if (Math.hypot(x - s.px, y - s.py) > 30) s.x = s.y = 0
+  s.px = x
+  s.py = y
+  if (!roaming) {
+    s.goal = null
+    goals.delete(key)
+    s.wait = Math.random() * 0.8
+    const far = Math.hypot(s.x, s.y)
+    if (!far) return s
+    // Home within about a third of a second, however far the stroll went.
+    const back = Math.min(1, (delta * Math.max(110, far * 5)) / far)
+    s.dx = -s.x
+    s.dy = -s.y
+    s.x = back === 1 ? 0 : s.x * (1 - back)
+    s.y = back === 1 ? 0 : s.y * (1 - back)
+    s.moving = back < 1
+    return s
+  }
+  if (!s.goal) {
+    s.wait -= delta
+    if (s.wait > 0) return s
+    for (let i = 0; i < 8 && !s.goal; i++) {
+      const angle = Math.random() * Math.PI * 2
+      const far = 14 + Math.random() * 30
+      const gx = s.x + Math.cos(angle) * far
+      const gy = s.y + Math.sin(angle) * far * 0.7
+      // Avoid both where the others are and where they are heading.
+      const crowded = [...spots, ...goals].some(
+        ([other, [a, b]]) =>
+          other !== key && Math.abs(a - x - gx) < gap && Math.abs(b - y - gy) < 14,
+      )
+      if (!crowded && Math.hypot(gx, gy) < REACH && clear(x + s.x, y + s.y, gx - s.x, gy - s.y))
+        s.goal = [gx, gy]
+    }
+    if (s.goal) goals.set(key, [x + s.goal[0], y + s.goal[1]])
+    if (!s.goal) {
+      s.wait = 0.4
+      return s
+    }
+  }
+  s.dx = s.goal[0] - s.x
+  s.dy = s.goal[1] - s.y
+  const left = Math.hypot(s.dx, s.dy)
+  const pace = Math.min(left, STROLL * delta)
+  if (left > 0) {
+    s.x += (s.dx / left) * pace
+    s.y += (s.dy / left) * pace
+  }
+  s.moving = true
+  if (left <= pace) {
+    s.goal = null
+    s.wait = 0.5 + Math.random() * 2
+  }
+  return s
+}
+function place(actor, role, scene, delta = 0) {
   const n = actor.id - 1
   const consumer = role === 'consumer'
-  const home = homes[(n + (consumer ? 0 : 2)) % 6]
-  const offset = consumer ? (Math.floor(n / 6) - 1) * 17 : 10
-  const start = [home[0] + offset, home[1] + (consumer ? 12 : 27)]
-  const dock = [
-    [-76, 138],
-    [0, 149],
-    [76, 138],
-    [-76, 117],
-    [76, 117],
-  ][n]
-  const market = consumer
-    ? seat(actor.id)
-    : [
-        [-79, -8],
-        [79, -8],
-        [-79, 15],
-        [79, 15],
-        [-79, 40],
-      ][n]
-  const { phase, progress, lot } = scene
-  const p = ease(clamp((progress - 0.025 * (n % 6)) / 0.82))
-  let from = start,
-    to = start,
-    t = 0
-  if (phase === 'morning') {
-    to = consumer ? [start[0] * 0.78, start[1] + 6] : dock
-    t = scene.event === 'Catch' ? 1 : consumer ? p : ease(clamp(progress * 1.65))
-  } else if (phase === 'gathering') {
-    from = consumer ? [start[0] * 0.78, start[1] + 6] : dock
-    to = market
-    t = p
-  } else if (phase === 'auction') {
-    from = market
-    to = !consumer && lot?.fisher === actor.id ? [0, -28] : market
-    if (!consumer && scene.lastSeller === actor.id) from = [0, -28]
-    t = scene.event === 'Offer' && from !== to ? ease(clamp(progress * 1.6)) : 1
-  } else if (phase === 'evening') {
-    from = !consumer && scene.lastSeller === actor.id ? [0, -28] : market
-    t = scene.event === 'Return home' ? ease(clamp(progress * 1.3)) : 1
-  } else if (phase === 'preview') {
-    to = consumer ? market : dock
-    t = 1
-  }
-  const moving = t > 0 && t < 1 && (from[0] !== to[0] || from[1] !== to[1])
-  const dx = to[0] - from[0],
-    dy = to[1] - from[1]
+  const { phase } = scene
+  const [from, to, t] = route(actor, role, scene)
+  const travelling = t > 0 && t < 1 && (from[0] !== to[0] || from[1] !== to[1])
+  const x = mix(from[0], to[0], t)
+  const y = mix(from[1], to[1], t)
+  const fishing = role === 'fisher' && (phase === 'preview' || (phase === 'morning' && t === 1))
+  // Anyone on a pier, behind the counter or on the podium has a job to do and stays put.
+  const busy = fishing || role === 'manager' || to === COUNTER
+  const key = role + actor.id
+  const s = stroll(
+    key,
+    x,
+    y,
+    (scene.roaming || (consumer && phase === 'morning')) && !travelling && !busy,
+    delta,
+    // Keep room for the coin signs in the morning.
+    phase === 'morning' ? 30 : 15,
+  )
+  const dx = travelling ? to[0] - from[0] : s.dx
+  const dy = travelling ? to[1] - from[1] : s.dy
   const direction = Math.abs(dx) > Math.abs(dy) ? 'left' : dy < 0 ? 'up' : 'down'
-  const fishing = !consumer && (phase === 'preview' || (phase === 'morning' && t === 1))
-  const key = consumer ? buyers[n % buyers.length] : 'fisherman'
+  const name = consumer ? buyers[n % buyers.length] : role === 'manager' ? 'manager' : 'fisherman'
+  spots.set(key, [x + s.x, y + s.y])
   return {
-    x: mix(from[0], to[0], t),
-    y: mix(from[1], to[1], t),
+    x: x + s.x,
+    y: y + s.y,
+    angry: false,
     draw() {
       const scale = consumer ? 0.69 : 0.82
+      const shake = this.angry ? Math.round(Math.sin(time * 38 + n)) : 0
+      if (role === 'manager' && to === PODIUM && t === 1) podium()
       shadow(this.x, this.y, 13)
       if (fishing) sprite('fisherman_fish_left', this.x - 7, this.y, 0.82, 8, time * 6 + n)
-      else if (moving)
+      else if (travelling || s.moving)
         sprite(
-          key + '_walk_' + direction,
+          name + '_walk_' + direction,
           this.x,
           this.y,
           scale,
@@ -394,9 +536,118 @@ function position(actor, role, scene) {
           time * 10 + n,
           dx > 0 && direction === 'left',
         )
-      else sprite(key + '_idle_down', this.x, this.y, scale, 4, time * 3 + n)
+      else sprite(name + '_idle_down', this.x + shake, this.y, scale, 4, time * 3 + n)
     },
   }
+}
+function podium() {
+  const [x, y] = PODIUM
+  box(x - 11, y - 1, 22, 6, '#513346')
+  box(x - 10, y - 2, 20, 4, '#e09a55')
+  box(x - 10, y + 2, 20, 2, '#a85f38')
+}
+// What the auction manager calls out at each moment of a sale.
+function call(scene) {
+  const { event, lot, price, day, fleet } = scene
+  if (event === 'Offer') return fishNames[lot.type] + ' from ' + fleet[lot.fisher - 1].name + '!'
+  if (event === 'Price') return price + ' coins!'
+  if (event === 'Decisions') return 'Any bids?'
+  if (event === 'Tie') return 'Tie! I pick…'
+  if (event === 'Winner') return day.people[lot.winner - 1].name + '!'
+  if (event === 'Exchange') return 'Sold!'
+  if (event === 'Discard') return 'No buyer!'
+}
+const fishNames = { H: 'Hake', S: 'Sole', T: 'Tuna' }
+function speech(x, y, text) {
+  c.font = '800 7px Nunito'
+  c.textAlign = 'center'
+  const w = Math.ceil(c.measureText(text).width) + 8
+  box(x - w / 2 - 1, y - 9, w + 2, 11, '#142d42')
+  box(x - w / 2, y - 10, w, 13, '#142d42')
+  box(x - w / 2, y - 9, w, 11, '#fff8dc')
+  box(x - 2, y + 2, 5, 2, '#142d42')
+  box(x - 1, y + 2, 3, 1, '#fff8dc')
+  box(x, y + 3, 1, 1, '#fff8dc')
+  c.fillStyle = '#2b2438'
+  c.fillText(text, Math.round(x), Math.round(y - 1))
+}
+function coins(x, y, text) {
+  c.font = '900 7px Nunito'
+  c.textAlign = 'left'
+  const w = Math.ceil(c.measureText(text).width) + 11
+  const left = Math.round(x - w / 2)
+  box(left - 1, y - 9, w + 2, 11, '#142d42')
+  box(left, y - 8, w, 9, '#90602a')
+  sprite('coin_gold', left + 4, y + 1, 0.55)
+  c.fillStyle = '#fff8dc'
+  c.fillText(text, left + 9, Math.round(y - 1))
+}
+function angryFace(x, y) {
+  const jump = Math.round(Math.abs(Math.sin(time * 9)) * 2)
+  y -= jump
+  box(x - 6, y - 5, 13, 11, '#142d42')
+  box(x - 5, y - 6, 11, 13, '#142d42')
+  box(x - 5, y - 4, 11, 9, '#e5483f')
+  box(x - 4, y - 5, 9, 11, '#e5483f')
+  // Slanted brows, eyes and a turned-down mouth.
+  for (let i = 0; i < 3; i++) {
+    box(x - 4 + i, y - 3 + i, 1, 1, '#3a1220')
+    box(x + 4 - i, y - 3 + i, 1, 1, '#3a1220')
+  }
+  box(x - 3, y, 1, 1, '#fff8dc')
+  box(x + 3, y, 1, 1, '#fff8dc')
+  box(x - 1, y + 2, 3, 1, '#3a1220')
+  box(x - 2, y + 3, 1, 1, '#3a1220')
+  box(x + 2, y + 3, 1, 1, '#3a1220')
+}
+function star(x, y) {
+  box(x - 6, y - 5, 13, 11, '#142d42')
+  box(x - 5, y - 6, 11, 13, '#142d42')
+  box(x - 5, y - 4, 11, 9, '#ffcd54')
+  box(x - 4, y - 5, 9, 11, '#ffcd54')
+  const rows = [
+    '....x....',
+    '....x....',
+    '...xxx...',
+    'xxxxxxxxx',
+    '.xxxxxxx.',
+    '..xxxxx..',
+    '..xxxxx..',
+    '.xxx.xxx.',
+    '.x.....x.',
+  ]
+  rows.forEach((row, j) =>
+    [...row].forEach((dot, i) => dot === 'x' && box(x - 4 + i, y - 4 + j, 1, 1, '#8a3b12')),
+  )
+}
+function die(x, y, face) {
+  box(x - 5, y - 5, 11, 11, '#142d42')
+  box(x - 4, y - 4, 9, 9, '#fff8dc')
+  const pips = [
+    [[0, 0]],
+    [
+      [-2, -2],
+      [2, 2],
+    ],
+    [
+      [-2, -2],
+      [0, 0],
+      [2, 2],
+    ],
+    [
+      [-2, -2],
+      [2, 2],
+      [-2, 2],
+      [2, -2],
+    ],
+  ]
+  for (const [a, b] of pips[face % 4]) box(x + a, y + b, 1, 1, '#c23938')
+}
+// The recorded winner of a tie, shown as a light that slows down over the tied bidders.
+function drawn({ tied, lot, progress }) {
+  const hops = tied.length * Math.ceil(12 / tied.length) + tied.indexOf(lot.winner)
+  const done = Math.floor(hops * (1 - (1 - clamp(progress / 0.85)) ** 2) + 1e-6)
+  return tied[done % tied.length]
 }
 function badge(x, y, text, bg, fg = '#fff8dc') {
   c.font = '900 7px Nunito'
@@ -485,6 +736,8 @@ export function drawFish(context, kind, x, y, scale) {
   c = old
 }
 export function render(scene, seconds, delta) {
+  // The clock stands still while playback is paused, and so does everyone on the island.
+  const passed = Math.max(0, seconds - time) * (scene.speed || 1)
   time = seconds
   const W = innerWidth,
     H = innerHeight
@@ -495,7 +748,7 @@ export function render(scene, seconds, delta) {
   }
   c.setTransform(ratio, 0, 0, ratio, 0, 0)
   c.imageSmoothingEnabled = false
-  const { phase, progress, people, fleet, lot, bids, outcome, day } = scene
+  const { phase, progress, people, fleet, lot, bids, outcome, day, tied } = scene
   const preview = phase === 'preview'
   const small = W < 760
   const panel = preview && !small ? Math.min(W * 0.345, 414) : 0
@@ -507,18 +760,18 @@ export function render(scene, seconds, delta) {
         : scene.event === 'Return home'
           ? 1 - ease(clamp(progress * 2))
           : 0
-  let wide = Math.min((W - panel) / 540, (H - (preview ? 12 : 110)) / 353)
-  if (preview && small) wide = Math.max(W / 520, H / 720)
-  if (!preview && small) wide = Math.min(W / 437, (H - 160) / 350)
+  let wide = Math.min((W - panel) / 676, (H - (preview ? 12 : 110)) / 440)
+  if (preview && small) wide = Math.max(W / 650, H / 900)
+  if (!preview && small) wide = Math.min(W / 548, (H - 160) / 440)
   const near = Math.min(W / (small ? 190 : 295), Math.max(0.7, (H - 190) / 180))
-  if (!preview) wide = Math.max(0.6, Math.min(wide, (H - (small ? 270 : 185)) / 330))
+  if (!preview) wide = Math.max(0.5, Math.min(wide, (H - (small ? 270 : 185)) / 412))
   let zoom = mix(wide, near, close)
   let targetX = (W + panel) / 2,
     targetY = preview && small ? H * 0.23 : H * 0.5 + (preview ? 0 : -20) + close * 42
   const focus = scene.follow
   if (focus && !preview && phase !== 'night') {
     const actor = (focus.role === 'consumer' ? people : fleet)[focus.id - 1]
-    const pos = position(actor, focus.role, scene)
+    const pos = place(actor, focus.role, scene)
     zoom = followZoom ?? Math.max(zoom, Math.min(near * 1.28, 6))
     targetX = W / 2 - pos.x * zoom
     targetY = H / 2 - (pos.y - 10) * zoom
@@ -543,13 +796,14 @@ export function render(scene, seconds, delta) {
   for (const [role, actors] of [
     ['consumer', list],
     ['fisher', fishers],
+    ['manager', [{ id: 1 }]],
   ]) {
     for (const a of actors) {
       const consumer = role === 'consumer'
       const dead = a.death && (phase === 'night' || a.death < day?.day)
       if (dead) {
-        const x = 91 + ((a.id - 1) % 6) * 9,
-          y = 79 + Math.floor((a.id - 1) / 6) * 7
+        const x = 150 + ((a.id - 1) % 6) * 9,
+          y = 58 + Math.floor((a.id - 1) / 6) * 7
         box(x - 3, y - 6, 6, 7, '#48546b')
         box(x - 2, y - 7, 4, 6, '#a4b6bb')
         box(x, y - 5, 1, 3, '#4e5867')
@@ -564,11 +818,11 @@ export function render(scene, seconds, delta) {
         continue
       }
       if (phase === 'night') continue
-      const pos = position(a, role, scene)
+      const pos = place(a, role, scene, passed)
       objects.push(pos)
       const { x, y } = pos
       const bid = consumer && bids?.find((b) => b.id === a.id)
-      if (!preview)
+      if (!preview && role !== 'manager')
         hits.push({
           x: view.x + x * view.zoom,
           y: view.y + (y - 10) * view.zoom,
@@ -578,10 +832,20 @@ export function render(scene, seconds, delta) {
           bid,
         })
       if (bid) {
-        const won = (scene.event === 'Winner' || outcome) && lot.winner === a.id
-        if (won)
+        const decided = scene.event === 'Winner' || outcome
+        const won = decided && lot.winner === a.id
+        if (scene.event === 'Tie' && tied.includes(a.id)) {
+          const lit = drawn(scene) === a.id
           labels.push(() => {
-            badge(x, y - 22, 'WON', '#ffcd54', '#422645')
+            if (lit) {
+              box(x - 10, y + 1, 20, 2, '#fff17a')
+              box(x - 8, y + 3, 16, 1, '#ffcd54')
+            }
+            die(x + 11, y - 17 - (lit ? 3 : 0), lit ? Math.floor(time * 12) : a.id)
+          })
+        } else if (won)
+          labels.push(() => {
+            star(x + 11, y - 17)
             if (!outcome) {
               const r = 11 + 2 * Math.sin(progress * Math.PI)
               for (let i = 0; i < 10; i++) {
@@ -590,16 +854,24 @@ export function render(scene, seconds, delta) {
               }
             }
           })
-        else if (!outcome)
+        else if (decided && lot.winner && bid.action === 'BUY') {
+          pos.angry = true
+          labels.push(() => angryFace(x + 11, y - 17))
+        } else if (scene.event === 'Decisions')
           labels.push(() => {
-            const bounce =
-              scene.event === 'Decisions' ? 3 * Math.sin(Math.min(1, progress * 3) * Math.PI) : 0
+            const bounce = 3 * Math.sin(Math.min(1, progress * 3) * Math.PI)
             decisionIcon(x + 10, y - 17 - bounce, bid.action)
           })
+      } else if (role === 'manager') {
+        const words = !preview && call(scene)
+        if (words) labels.push(() => speech(x, y - 27, words))
+      } else if (scene.event === 'Discard' && lot.fisher === a.id) {
+        pos.angry = true
+        labels.push(() => angryFace(x + 14, y - 14))
       } else if (scene.event === 'Catch' && !consumer) {
         labels.push(() => badge(x, y - 22, day.catches[a.id - 1] + ' fish', '#137498'))
       } else if (scene.event === 'Fishing' && consumer && progress > 0.35) {
-        labels.push(() => badge(x, y - 22, '+' + scene.income, '#90602a'))
+        labels.push(() => coins(x, y - 21, '+' + scene.income))
       } else if (scene.event === 'Hunger' && consumer) {
         labels.push(() =>
           a.food !== undefined
@@ -621,8 +893,8 @@ export function render(scene, seconds, delta) {
   for (const item of objects) item.draw()
   // Small shore birds, independent of simulation events.
   for (let i = 0; i < 5; i++) {
-    const x = ((time * 10 + i * 135) % 660) - 330,
-      y = -122 + Math.sin(time * 0.7 + i) * 13 + (i % 2) * 37
+    const x = ((time * 10 + i * 165) % 820) - 410,
+      y = -150 + Math.sin(time * 0.7 + i) * 13 + (i % 2) * 37
     sprite('seagull', x, y, 0.85)
   }
   if (phase === 'evening')
@@ -635,7 +907,7 @@ export function render(scene, seconds, delta) {
     )
   if (phase === 'night') {
     box(-900, -700, 1800, 1400, 'rgba(18,21,64,' + (0.36 + 0.36 * ease(progress)) + ')')
-    for (const [x, y] of [...homes, [0, -84], [-60, 116], [16, 127], [92, 116]]) {
+    for (const [x, y] of [...homes, [0, -96], [-64, 151], [18, 159], [100, 151]]) {
       const glow = c.createRadialGradient(x, y - 12, 1, x, y - 12, 24)
       glow.addColorStop(0, '#ffd56ba8')
       glow.addColorStop(1, '#ffb83d00')

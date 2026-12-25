@@ -54,6 +54,11 @@ def visit(page, address):
         fill(page, config)
         page.locator("#launch").click()
         expect(page.locator("#stats")).to_be_enabled(timeout=90_000)
+        # The FinFlow button pauses and keeps the run.
+        page.locator("#home").click()
+        expect(page.locator("#content")).to_contain_text("Paused")
+        page.locator("#resume").click()
+        expect(page.locator("#game")).to_have_attribute("data-playback", "playing")
         page.locator("#stats").click()
         expect(page.locator("#content")).to_contain_text("Plain-loop engine")
         with page.expect_download() as download:

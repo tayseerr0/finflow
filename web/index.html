@@ -38,7 +38,13 @@
           </label>
           <div id="primary"></div>
           <div class="presets">
-            <button type="button" id="scarcity">Scarcity</button>
+            <button
+              type="button"
+              id="scarcity"
+              title="Three fishermen catch 6 to 8 fish each, so some nights there is not enough for all 12 consumers"
+            >
+              Scarcity · fewer fish
+            </button>
             <button type="button" id="pilot" hidden>Gemini demo</button>
           </div>
           <label><input type="checkbox" name="bonus" /> Preferred fish restores 2 food</label>
@@ -73,7 +79,9 @@
 
     <div id="game" hidden>
       <header>
-        <button id="home" title="Back to setup" aria-label="Back to setup">FinFlow</button>
+        <button id="home" title="Pause and open the menu" aria-label="Pause and open the menu">
+          FinFlow
+        </button>
         <div id="phase" class="hud"></div>
         <div id="resources" class="hud"></div>
         <button id="stats">Results</button>
@@ -81,9 +89,10 @@
       <div id="market" class="hud" hidden></div>
       <div id="progress" role="status"></div>
       <div class="controls hud">
-        <button id="pause" aria-label="Pause">Ⅱ</button>
+        <button id="pause" title="Pause or play (Space)">Ⅱ Pause</button>
         <select id="speed" aria-label="Playback speed">
-          <option value="1">1×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
           <option value="2">2×</option>
           <option value="5">5×</option>
           <option value="10">10×</option>
@@ -91,10 +100,18 @@
         <button id="back" aria-label="Previous Step" title="Previous Step (←)">
           ◀ <span>Previous</span>
         </button>
-        <button id="next" aria-label="Next Step" title="Next Step (→)">Next step ▶</button>
-        <button id="lot">Next lot</button>
-        <button id="tomorrow">Next day</button>
-        <button id="finish">Finish</button>
+        <button
+          id="next"
+          aria-label="Next Step"
+          title="Show the next event, such as one price or one round of bids (→)"
+        >
+          Next step ▶
+        </button>
+        <button id="lot" title="Skip the rest of this sale and go to the next fish">
+          Skip to next fish
+        </button>
+        <button id="tomorrow" title="Skip to the next morning">Skip to next day</button>
+        <button id="finish" title="Skip to the end of the run">Skip to end</button>
         <details id="sound">
           <summary aria-label="Sound settings" title="Sound settings">Sound</summary>
           <div class="hud">

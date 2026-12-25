@@ -216,7 +216,7 @@ function download(run, format) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
-function show(title, html, compact = false) {
+export function show(title, html, compact = false) {
   modal.classList.toggle('compact', compact)
   content.innerHTML =
     '<h2>' +
