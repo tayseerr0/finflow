@@ -55,7 +55,7 @@ python -m venv .venv
 
 Then open http://127.0.0.1:8787. On Windows, double-click **Run FinFlow.cmd** instead.
 
-For a quick demonstration, choose **Scarcity** and compare a run with and without the preferred-meal bonus. The [guide](docs/guide.md) covers the controls, the economic rules, the logs and the optional Gemini mode, which consumes provider quota.
+For a quick demonstration, choose **Watch a market** and start **Learn**, which explains each step. Then compare **Easy** with **Hard**, which has the same catch but consumers without memory. The [guide](docs/guide.md) covers the controls, the economic rules, the logs and the optional Gemini mode, which consumes provider quota.
 
 A server reached under another host name must list that name in `FINFLOW_ALLOWED_HOSTS`. It listens on `PORT`, 8787 by default.
 
@@ -98,7 +98,7 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 | `auction_merchant.py` | Merchant replies and checks shared by both auction engines |
 | `web/` | Canvas interface, no build step |
 | `demo/`, `tools/build_demo.py` | Browser demo that needs no server |
-| `tools/` | Scripts that draw the sprites, synthesise the sounds, and build and check the demo |
+| `tools/` | Scripts that draw the sprites, synthesise the sounds and music, and build and check the demo |
 
 ## Limitations
 

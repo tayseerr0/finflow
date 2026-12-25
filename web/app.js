@@ -1,25 +1,37 @@
 import { resetCamera, cameraGesture, render, pick, drawFish } from './world.js'
 import { defaults, limits, live, engine, note, opening, simulate } from './backend.js'
-import { save, show, resultsUI } from './results.js'
+import { save, show, resultsUI, earlier } from './results.js'
 import { daySteps, fedCount } from './playback.js'
 import { unlock, soundStep, soundRunning } from './audio.js'
+import { tipFor } from './tips.js'
 const $ = (selector) => document.querySelector(selector)
-const atlas = await fetch('harbor.json').then((r) => r.json())
+const [atlas, presets] = await Promise.all(
+  ['harbor.json', 'presets.json'].map((file) => fetch(file).then((r) => r.json())),
+)
 const form = $('#settings')
 const fields = form.elements
 if (live) fields.policy.add(new Option('Gemini · live API', 'gemini'))
 const fish = { H: 'Hake', S: 'Sole', T: 'Tuna' }
-const names = {
-  fishers: 'Fishermen',
-  consumers: 'Consumers',
-  days: 'Days',
-  cash: 'Starting coins',
-  income: 'Daily income',
-  catch_min: 'Min catch / fisher',
-  catch_max: 'Max catch / fisher',
-  shelf_life: 'Shelf life (days)',
-  start: 'Opening price',
-  floor: 'Minimum price',
+// The number settings on each tab of the advanced screen, in the order they appear.
+const tabs = {
+  market: {
+    fishers: 'Fishermen',
+    consumers: 'Consumers',
+    days: 'Days',
+    memory: 'Days remembered',
+  },
+  food: {
+    food: 'Starting food',
+    catch_min: 'Smallest catch',
+    catch_max: 'Largest catch',
+    shelf_life: 'Fish keeps (days)',
+  },
+  money: {
+    cash: 'Starting coins',
+    income: 'Daily income',
+    start: 'Opening price',
+    floor: 'Lowest price',
+  },
 }
 function art(key, size = 22) {
   const [x, y, w, h] = atlas[key]
@@ -39,28 +51,34 @@ function art(key, size = 22) {
     'px"></i>'
   )
 }
-for (const [key, name] of Object.entries(names)) {
-  const icon = {
-    fishers: 'fisherman_idle_down',
-    consumers: 'merchant_idle_down',
-    days: 'house_small_red',
-  }[key]
-  const [min, max] = limits[key]
-  $(icon ? '#primary' : '#economy').insertAdjacentHTML(
-    'beforeend',
-    `
-    <div class="row"><label for="field-${key}">${icon ? art(icon, 27) : ''}${name}</label>
+for (const [tab, names] of Object.entries(tabs)) {
+  const rows = Object.entries(names).map(([key, name]) => {
+    const [min, max] = limits[key]
+    return `
+    <div class="row"><label for="field-${key}">${name}</label>
       <span class="stepper">
         <button type="button" data-step="-1" aria-label="Decrease ${name}">−</button>
         <input id="field-${key}" name="${key}" type="number" min="${min}" max="${max}" required>
         <button type="button" data-step="1" aria-label="Increase ${name}">+</button>
       </span>
-    </div>`,
-  )
+    </div>`
+  })
+  $(`#${tab}-fields`).insertAdjacentHTML('afterbegin', rows.join(''))
 }
+fields.seed.min = limits.seed[0]
+fields.seed.max = limits.seed[1]
+if (live)
+  presets.push({
+    name: 'Gemini demo',
+    mood: 'Live',
+    icon: 'inn',
+    about: 'One fish and one buyer, decided by Gemini. Uses up to ten billed requests.',
+    settings: { policy: 'gemini', days: 1, fishers: 1, consumers: 1, catch_min: 1, catch_max: 1 },
+  })
+for (const preset of presets) preset.settings = { ...defaults, ...preset.settings }
+
 function configure(settings) {
-  fields.bonus.checked = false
-  for (const [key, value] of Object.entries(settings)) {
+  for (const [key, value] of Object.entries({ ...earlier, ...settings })) {
     if (key === 'dynamic' || key === 'bonus') fields[key].checked = value
     else if (fields[key])
       // Runs saved under earlier rules can hold settings that no longer exist.
@@ -68,54 +86,152 @@ function configure(settings) {
   }
   $('#validation').textContent = ''
 }
-configure(defaults)
-$('#engine').innerHTML = note
-$('#scarcity').onclick = () => {
-  const bonus = fields.bonus.checked
-  configure({ ...defaults, catch_min: 6, catch_max: 8, bonus })
-  $('#advanced').open = true
-}
-$('#pilot').hidden = !live
-$('#pilot').onclick = () =>
-  configure({
-    ...defaults,
-    policy: 'gemini',
-    days: 1,
-    fishers: 1,
-    consumers: 1,
-    catch_min: 1,
-    catch_max: 1,
-  })
-fields.seed.min = limits.seed[0]
-fields.seed.max = limits.seed[1]
-$('#reset').onclick = () => configure(defaults)
-$('#shuffle').onclick = () => (fields.seed.value = Math.floor(Math.random() * 1000000))
-form.onclick = (e) => {
-  if (e.target.dataset.step)
-    e.target.parentNode.querySelector('input').stepUp(Number(e.target.dataset.step))
-}
-form.addEventListener(
-  'invalid',
-  (e) => {
-    if (e.target.closest('details')) $('#advanced').open = true
-  },
-  true,
-)
-form.onsubmit = (e) => {
-  e.preventDefault()
+function chosen() {
   const config = {}
   for (const key in limits) config[key] = Number(fields[key].value)
   config.policy = fields.policy.value
   config.bonus = fields.bonus.checked
   config.dynamic = fields.dynamic.checked
-  if (config.catch_min > config.catch_max || config.start <= config.floor) {
-    $('#advanced').open = true
-    $('#validation').textContent =
-      config.start <= config.floor
-        ? 'Opening price must exceed the minimum.'
-        : 'Minimum catch must be at most the maximum.'
-    return
+  return config
+}
+const differences = (a, b) => Object.keys(a).filter((key) => a[key] !== b[key])
+
+// The selected market, and the visitor's own one once they have changed a preset.
+let market, own
+function select(choice) {
+  market = choice
+  configure(choice.settings)
+}
+// A new seed is only another run of the same market.
+const isMarket = (settings, { settings: preset }) =>
+  differences(settings, preset).every((key) => key === 'seed')
+// Match the fields to a preset, or keep them as the visitor's own market.
+function recognize() {
+  const settings = chosen()
+  market = presets.find((preset) => isMarket(settings, preset))
+  if (market) return
+  market = own = {
+    name: 'Your market',
+    mood: 'Custom',
+    icon: 'house_small_red',
+    about: 'The settings you chose yourself.',
+    settings,
   }
+}
+function listMarkets() {
+  const choices = own ? [...presets, own] : presets
+  $('#presets').innerHTML = choices
+    .map((choice, i) => {
+      const { days, consumers } = choice.settings
+      const facts = [
+        days + (days === 1 ? ' day' : ' days'),
+        consumers + (consumers === 1 ? ' consumer' : ' consumers'),
+      ]
+      if (choice.minutes) facts.push(`${choice.minutes} min`)
+      return `<button type="button" data-market="${i}" aria-pressed="${choice === market}">
+        <span class="icon-cell">${art(choice.icon, 30)}</span><b>${choice.name}</b><small>${choice.mood}</small>
+        <span class="about">${choice.about}<em>${facts.join(' · ')}</em></span></button>`
+    })
+    .join('')
+  for (const button of $('#presets').children)
+    button.onclick = () => {
+      select(choices[button.dataset.market])
+      for (const other of $('#presets').children)
+        other.setAttribute('aria-pressed', String(other === button))
+    }
+}
+
+// The advanced screen edits a copy of the selected market and marks what differs from the defaults.
+function markChanges() {
+  const settings = chosen()
+  const changed = differences(settings, market.settings)
+  $('#based').textContent = market.name + (changed.some((key) => key !== 'seed') ? ', changed' : '')
+  $('#undo').disabled = !changed.length
+  for (const key in settings)
+    if (key !== 'seed')
+      fields[key].closest('.row').classList.toggle('changed', settings[key] !== defaults[key])
+}
+function openTab(name) {
+  for (const button of $('#tabs').children) {
+    const open = button.dataset.tab === name
+    button.setAttribute('aria-pressed', String(open))
+    $(`#${button.dataset.tab}-fields`).hidden = !open
+  }
+}
+// Keep every value usable, so that a run can always start.
+form.addEventListener('change', ({ target }) => {
+  if (target.type === 'number') {
+    const value = target.value === '' ? defaults[target.name] : Math.round(target.valueAsNumber)
+    target.value = Math.max(target.min, Math.min(value, target.max))
+  }
+  const { catch_min, catch_max, start, floor } = fields
+  if (Number(catch_min.value) > Number(catch_max.value)) {
+    if (target === catch_min) catch_max.value = catch_min.value
+    else catch_min.value = catch_max.value
+  }
+  if (Number(start.value) <= Number(floor.value)) {
+    if (target === floor) start.value = Number(floor.value) + 1
+    else floor.value = Number(start.value) - 1
+  }
+  $('#validation').textContent = ''
+  markChanges()
+})
+for (const button of form.querySelectorAll('[data-step]'))
+  button.onclick = () => {
+    const input = button.parentNode.querySelector('input')
+    input.stepUp(Number(button.dataset.step))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+for (const button of $('#tabs').children) button.onclick = () => openTab(button.dataset.tab)
+$('#undo').onclick = () => {
+  configure(market.settings)
+  markChanges()
+}
+$('#shuffle').onclick = () => {
+  fields.seed.value = Math.floor(Math.random() * (limits.seed[1] + 1))
+  markChanges()
+}
+
+// The menu shares its volume sliders with the playback controls.
+const volumes = $('#sound .hud')
+let screen = 'menu'
+function go(name) {
+  // Let visitors hear the volumes they set. Everywhere else the menu is silent.
+  if (name === 'mixer') {
+    unlock()
+    soundStep({ phase: 'preview' })
+  } else if (screen === 'mixer') soundStep(null)
+  if (name === 'markets') {
+    recognize()
+    listMarkets()
+  }
+  if (name === 'advanced') {
+    openTab('market')
+    markChanges()
+  }
+  screen = name
+  const settings = name === 'markets' || name === 'advanced'
+  $('.brand').hidden = name !== 'menu'
+  $('#menu').hidden = name !== 'menu'
+  $('#mixer').hidden = name !== 'mixer'
+  form.hidden = !settings
+  $('#markets').hidden = name !== 'markets'
+  $('#advanced').hidden = name !== 'advanced'
+  $('#customize').hidden = name !== 'markets'
+  $(name === 'mixer' ? '#mixer' : '#sound').append(volumes)
+  $('#setup').scrollTop = 0
+}
+for (const button of document.querySelectorAll('[data-go]'))
+  button.onclick = () => {
+    go(button.dataset.go)
+    // Keyboard users carry on from the top of the new screen.
+    $(screen === 'menu' ? '#menu button' : `#${screen} [data-go]`).focus()
+  }
+select(presets[0])
+$('#engine').innerHTML = note
+form.onsubmit = (e) => {
+  e.preventDefault()
+  const config = chosen()
   if (config.policy === 'gemini') {
     const maximum = 10 * config.days * config.catch_max * config.fishers * config.consumers
     if (maximum > live) {
@@ -136,7 +252,7 @@ form.onsubmit = (e) => {
     )
       return
   }
-  start(config)
+  start(config, presets.some((preset) => preset.guided && isMarket(config, preset)))
 }
 let scene = { phase: 'preview' },
   run,
@@ -147,12 +263,14 @@ let scene = { phase: 'preview' },
   jump = null,
   inspected,
   following,
-  single = false
+  single = false,
+  guided = false
+const explained = new Set()
 const frames = []
 const showResults = resultsUI({
   reset(config) {
     home()
-    configure(config)
+    pickMarket(config)
   },
   experiment(config) {
     configure(config)
@@ -187,6 +305,9 @@ function addDay(day) {
 function resetPlayback() {
   soundStep(null)
   single = false
+  guided = false
+  explained.clear()
+  $('#tip').hidden = true
   follow(null)
   scene = { phase: 'preview' }
   index = 0
@@ -208,12 +329,13 @@ function resetPlayback() {
   $('#progress').textContent = 'Computing day 1…'
   pause(false)
 }
-async function start(config) {
+async function start(config, tips = false) {
   request?.abort()
   const controller = (request = new AbortController())
   run = { id: Date.now(), config, days: [], seconds: null, engine }
   unlock()
   resetPlayback()
+  guided = tips
   try {
     for await (const record of simulate(config, controller.signal)) {
       if (controller !== request) return
@@ -237,8 +359,13 @@ async function start(config) {
   } catch (error) {
     if (controller !== request) return
     home()
+    pickMarket(config)
     $('#validation').textContent = error.message
   }
+}
+function pickMarket(config) {
+  configure(config)
+  go('markets')
 }
 function home() {
   soundStep(null)
@@ -249,18 +376,33 @@ function home() {
   $('#modal').close()
   $('#game').hidden = true
   $('#setup').hidden = false
-  $('#setup').scrollTop = 0
-  $('#advanced').open = false
+  go('menu')
   scene = { phase: 'preview' }
   frames.length = 0
   jump = null
 }
 let holding = false
 function pause(value, manual = false) {
+  if (!value) $('#tip').hidden = true
   holding = manual
   paused = value
   $('#pause').textContent = value || single ? '▶ Play' : 'Ⅱ Pause'
   $('#game').dataset.playback = value ? 'paused' : single ? 'step' : 'playing'
+}
+// In a guided run, stop at the end of the first event of each kind and explain it.
+function explain() {
+  const text = guided && !explained.has(scene.event) && tipFor(scene)
+  if (!text) return false
+  explained.add(scene.event)
+  pause(true, true)
+  $('#tip p').textContent = text
+  $('#tip').hidden = false
+  return true
+}
+$('#continue').onclick = () => $('#pause').click()
+$('#quiet').onclick = () => {
+  guided = false
+  $('#pause').click()
 }
 function status() {
   const waiting = jump || index === frames.length - 1
@@ -272,6 +414,7 @@ function status() {
 }
 function seek(i, settled = false, cue = true) {
   if (!frames[i]) return
+  $('#tip').hidden = true
   index = i
   elapsed = settled ? frames[i].duration : 0
   scene = { ...frames[i], progress: settled ? 1 : 0 }
@@ -411,8 +554,8 @@ $('#home').onclick = () => {
     'Paused',
     `<div class="actions"><button id="resume" class="primary">${resume ? 'Resume' : 'Back to the island'}</button>
     <button id="restart" ${frames.length ? '' : 'disabled'}>Watch from day 1</button>
-    <button id="leave">New simulation</button></div>
-    <p class="note">New simulation ends this one and goes back to the settings.</p>`,
+    <button id="leave">Main menu</button></div>
+    <p class="note">Going to the main menu ends this run.</p>`,
     true,
   )
   $('#resume').onclick = () => {
@@ -426,7 +569,11 @@ $('#home').onclick = () => {
   }
   $('#leave').onclick = home
 }
-$('#invite').onclick = home
+$('#invite').onclick = () => {
+  home()
+  select(presets[0])
+  go('markets')
+}
 $('#stats').onclick = () => showResults('results', run)
 for (const [id, kind] of [
   ['lot', 'lot'],
@@ -460,7 +607,21 @@ function details(hit) {
     <p>${actor.personality} · Prefers ${fish[actor.preference]}</p>
     <p>${actor.budget} coins · ${actor.wins} won<br>Stock · ${stock}${actor.credit ? '<br>One bonus dinner available' : ''}</p>
     ${condition(actor)}
+    ${memories(actor)}
     ${bid ? '<p><strong>' + bid.action + '</strong> ' + escapeText(bid.reason) + '</p>' : ''}`
+}
+function memories(actor) {
+  if (actor.death || !actor.memory?.length) return ''
+  const days = actor.memory.map(({ day, prices, lost, hungry }) => {
+    const paid = Object.entries(prices)
+      .filter(([, price]) => price !== null)
+      .map(([kind, price]) => fish[kind] + ' ' + price)
+    const notes = [paid.join(', ') || 'No sales']
+    if (lost) notes.push(lost + (lost === 1 ? ' sale' : ' sales') + ' lost')
+    if (hungry) notes.push('went hungry')
+    return `<br>Day ${day} · ${notes.join(' · ')}`
+  })
+  return `<p><strong>Remembers</strong>${days.join('')}</p>`
 }
 function escapeText(text) {
   const element = document.createElement('span')
@@ -612,7 +773,9 @@ function animate(now) {
       if (scene.progress >= 1) {
         if (single) {
           single = false
-          pause(true, true)
+          if (!explain()) pause(true, true)
+        } else if (explain()) {
+          // Playback waits for the visitor.
         } else if (index + 1 < frames.length) seek(index + 1)
         else if (run.seconds !== null) complete()
       }
@@ -620,10 +783,10 @@ function animate(now) {
   }
   if (holding && !$('#modal').open) clock += dt
   scene.follow = following
-  scene.roaming = holding
   scene.speed = Number($('#speed').value)
   const buffering = index === frames.length - 1 && scene.progress === 1 && run?.seconds === null
   soundRunning(
+    (screen === 'mixer' && !document.hidden) ||
     !!frames.length &&
       (!paused || holding) &&
       !jump &&

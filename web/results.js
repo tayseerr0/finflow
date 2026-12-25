@@ -24,6 +24,8 @@ function providerSummary(run) {
   )
 }
 const species = { H: 'Hake', S: 'Sole', T: 'Tuna' }
+// What runs saved before these settings existed were played with.
+export const earlier = { bonus: false, food: 3, memory: 0 }
 const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0)
 const average = (value, n) => (n ? (value / n).toFixed(2) : '—')
 let db
@@ -237,9 +239,9 @@ function compare(run) {
 }
 function difference(run, other) {
   if (!other) return ''
-  const changes = Object.keys({ ...run.config, bonus: false }).filter(
-    (k) => (run.config[k] ?? false) !== (other.config[k] ?? false),
-  )
+  const mine = { ...earlier, ...run.config },
+    theirs = { ...earlier, ...other.config }
+  const changes = Object.keys(mine).filter((k) => mine[k] !== theirs[k])
   const same = changes.every((k) => k === 'policy' || k === 'bonus')
   const a = overview(run),
     b = overview(other)
@@ -247,7 +249,7 @@ function difference(run, other) {
     ${table(
       ['Measure', 'Selected run', 'Other run'],
       [
-        ...changes.map((k) => [k, run.config[k] ?? false, other.config[k] ?? false]),
+        ...changes.map((k) => [k, mine[k], theirs[k]]),
         ...Object.keys(a).map((k) => [k, a[k], b[k]]),
       ],
     )}`
@@ -256,7 +258,7 @@ export function resultsUI({ replay, reset, experiment }) {
   loaded = loadHistory().catch(storageFailed)
   historyButton.onclick = () => {
     show(
-      'Run history',
+      'Past runs',
       '<p class="note">Last six completed runs on this browser</p>' +
         [...saved.values()]
           .sort((a, b) => b.id - a.id)
@@ -276,7 +278,7 @@ export function resultsUI({ replay, reset, experiment }) {
     const c = run.config
     const buttons = `<div class="actions">
       ${done ? '<button id="analyze" class="primary">View results</button>' : '<button id="csv">Sales CSV</button><button id="json">Run JSON</button>'}
-      <button id="replay">Replay</button><button id="new">New simulation</button></div>`
+      <button id="replay">Replay</button><button id="new">Pick a market</button></div>`
     const title = done ? (last.alive ? 'Simulation complete' : 'No survivors') : 'Market results'
     show(
       title,
@@ -288,7 +290,7 @@ export function resultsUI({ replay, reset, experiment }) {
         ${trend(run)}${compare(run)}
         <div class="card"><h3>Matched experiment</h3>
         <p class="note">${c.cash} starting coins · +${c.income}/day · Catch ${c.catch_min}–${c.catch_max} · Prices ${c.start}–${c.floor}
-        · ${c.dynamic ? 'Variable' : 'Fixed'} opening · Shelf life ${c.shelf_life} · ${c.hunger_limit ? 'Earlier rules, hunger limit ' + c.hunger_limit : 'Food 0–3, 2 per night'}</p>
+        · ${c.dynamic ? 'Variable' : 'Fixed'} opening · Shelf life ${c.shelf_life} · ${c.hunger_limit ? 'Earlier rules, hunger limit ' + c.hunger_limit : 'Food starts at ' + (c.food ?? 3) + ' of 3, 2 per night'} · ${c.memory ? 'Remembers ' + c.memory + (c.memory === 1 ? ' day' : ' days') : 'No memory'}</p>
         <div class="actions"><select id="variant" aria-label="Alternative strategy">${Object.entries(
           policies,
         )
@@ -329,14 +331,14 @@ export function resultsUI({ replay, reset, experiment }) {
       if (get('compareFood'))
         get('compareFood').onclick = () => {
           modal.close()
-          experiment({ ...c, bonus: !c.bonus })
+          experiment({ ...earlier, ...c, bonus: !c.bonus })
         }
       get('experiment').onclick = () => {
         const policy = get('variant').value
         modal.close()
         // The server rejects settings from earlier rules.
         const { hunger_limit, ...settings } = c
-        experiment({ ...settings, policy })
+        experiment({ ...earlier, ...settings, policy })
       }
     }
   }

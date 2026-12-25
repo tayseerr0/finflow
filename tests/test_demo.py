@@ -7,7 +7,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from economy import Settings, simulate
-from tools.build_demo import build
+from local_auction import run_local_auction
+from tools.build_demo import PRESETS, build
 
 # Fails on any import of LangGraph, which Pyodide cannot load.
 RUN = """
@@ -44,6 +45,13 @@ class DemoTests(unittest.TestCase):
                           if line.startswith("export"))
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(exports(root / "web/backend.js"), exports(root / "demo/backend.js"))
+
+    def test_presets_keep_their_promises(self):
+        def survivors(name):
+            *_, last = simulate(PRESETS[name], auction=run_local_auction)
+            return last["alive"]
+        self.assertEqual({name: survivors(name) for name in PRESETS}, {
+            "Learn": 4, "Easy": 9, "Medium": 7, "Hard": 5})
 
     def test_opening_run_is_complete(self):
         run = json.loads((self.site / "opening.json").read_text())

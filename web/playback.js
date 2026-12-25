@@ -75,7 +75,7 @@ export function daySteps(day, income) {
   })
   add('evening', 'Dinner', 1.8)
   people = day.people.map((p) => (p.death === day.day ? { ...p, death: null } : p))
-  add('evening', 'Hunger', 1.65)
+  add('evening', 'Hunger', 3.2)
   people = day.people
   fleet = day.fleet
   add('night', 'Night', 2.5)

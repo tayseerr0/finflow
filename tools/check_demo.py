@@ -18,10 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from economy import Settings, simulate  # noqa: E402
+from tools.build_demo import PRESETS  # noqa: E402
 
 DESKTOP = {"viewport": {"width": 1280, "height": 800}}
 PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True}
-CONFIGS = (Settings(), Settings(catch_min=6, catch_max=8, seed=7, policy="baseline", bonus=True))
+CONFIGS = (Settings(), Settings(catch_min=6, catch_max=8, seed=7, policy="baseline", bonus=True),
+           Settings(days=4, food=2, memory=0))
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -29,9 +31,18 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+TABS = {"market": ("fishers", "consumers", "days", "memory", "policy"),
+        "food": ("food", "catch_min", "catch_max", "shelf_life", "bonus"),
+        "money": ("cash", "income", "start", "floor", "dynamic")}
+
+
 def fill(page, config):
-    page.evaluate("document.querySelector('#advanced').open = true")
+    """Set every value on the advanced screen."""
+    page.locator("#customize").click()
+    tab_of = {key: tab for tab, keys in TABS.items() for key in keys}
     for key, value in asdict(config).items():
+        if key in tab_of:
+            page.locator(f'[data-tab="{tab_of[key]}"]').click()
         field = page.locator(f'[name="{key}"]')
         if key == "policy":
             field.select_option(value)
@@ -47,12 +58,21 @@ def visit(page, address):
     page.on("console", lambda message: problems.append(message.text) if message.type == "error" else None)
     page.goto(address)
     # The recorded run plays by itself while Python loads.
-    expect(page.locator("#phase")).to_contain_text("Day 1/10")
+    expect(page.locator("#phase")).to_contain_text("Day 1/7")
     page.locator("#invite").click()
     expect(page.locator("#engine")).to_contain_text("plain-loop engine")
-    for config in CONFIGS:
-        fill(page, config)
+    for config in (None, *CONFIGS):
+        if config:
+            fill(page, config)
+        else:
+            page.get_by_role("button", name="Learn").click()
+            config = PRESETS["Learn"]
         page.locator("#launch").click()
+        if config == PRESETS["Learn"]:
+            expect(page.locator("#tip")).to_contain_text("A new day starts", timeout=60_000)
+            page.locator("#continue").click()
+            expect(page.locator("#tip")).to_contain_text("Today's catch", timeout=60_000)
+            page.locator("#quiet").click()
         expect(page.locator("#stats")).to_be_enabled(timeout=90_000)
         # The FinFlow button pauses and keeps the run.
         page.locator("#home").click()

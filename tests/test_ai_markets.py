@@ -106,7 +106,7 @@ class AiMarketTests(unittest.TestCase):
         with patch("ai_markets.plan_instructions", return_value="Another prompt."), self.assertRaises(SystemExit):
             read(self.path)
         # A change to the rules counts too, even with the same settings.
-        with patch("economy.FULL", 4), self.assertRaises(SystemExit):
+        with patch("economy.DAILY_NEED", 1), self.assertRaises(SystemExit):
             read(self.path)
         with self.assertRaises(SystemExit):
             collect("gemini", "offline-only", 8, self.path, pause=0)
