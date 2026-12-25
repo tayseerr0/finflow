@@ -1,8 +1,6 @@
 // Consumers who ate tonight. Runs saved under earlier rules also have nights covered by a credit.
 export function fedCount(day) {
-  return (
-    new Set(day.meals.map((m) => m.consumer)).size + day.morning.filter((p) => p.credit).length
-  )
+  return new Set(day.meals.map((m) => m.consumer)).size + day.morning.filter((p) => p.credit).length
 }
 
 // Each step represents the visible state at its destination. Share unchanged
@@ -35,6 +33,14 @@ export function daySteps(day, income) {
     if (!lot.winner) {
       add('auction', 'Discard', 1.2, { ...offer, outcome: true })
       continue
+    }
+    const budget = new Map(people.map((p) => [p.id, p.budget]))
+    const tied = offer.bids
+      .filter((b) => b.action === 'BUY' && budget.get(b.id) >= offer.price)
+      .map((b) => b.id)
+    if (tied.length > 1) {
+      offer = { ...offer, tied }
+      add('auction', 'Tie', 1.5, offer)
     }
     add('auction', 'Winner', 1.15, offer)
     people = people.map((p) =>

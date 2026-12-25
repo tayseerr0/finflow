@@ -455,6 +455,7 @@ PEOPLE = {
     #            skin       hair       top        apron or trim  legs     hat
     "merchant": ("#f1bd8f", "#5b3426", "#2f8f6b", "#f2c14e", "#4c4458", ("brim", "#b2433c")),
     "fisherman": ("#e8ad7c", "#7a4a33", "#3f6fa8", "#f2c14e", "#33415e", ("brim", "#f2c14e")),
+    "manager": ("#f1bd8f", "#4b2d2c", "#6b2f5c", "#ffd65c", "#33304a", ("top", "#33304a")),
     "villager": ("#f7cba0", "#c9682f", "#8d5bb0", "#fff4dc", "#8d5bb0", None),
     "farmer": ("#d99a6c", "#4b2d2c", "#6f9a45", "#a96a40", "#5a5f80", ("brim", "#e4c27a")),
     "bard": ("#f1bd8f", "#e0b04c", "#cf4a4a", "#ffd65c", "#3f7f6a", ("cap", "#cf4a4a")),
@@ -529,6 +530,10 @@ def person(s, role, view, step=0.0, bob=0, left=0):
             s.box(x - 7, y - 22, 14, 2, shade(color, 0.85))
             s.box(x - 4, y - 26, 8, 4, color)
             s.box(x - 4, y - 23, 8, 1, shade(color, 0.6))
+        elif kind == "top":
+            s.box(x - 7, y - 22, 14, 1, shade(color, 0.8))
+            s.box(x - 4, y - 28, 8, 6, color)
+            s.box(x - 4, y - 24, 8, 1, "#ffd65c")
         elif kind == "cap":
             s.box(x - 5, y - 25, 10, 4, color)
             s.box(x - 7 if side else x - 5, y - 22, 10 if side else 10, 1, shade(color, 0.7))

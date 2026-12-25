@@ -3,13 +3,13 @@
 ## Explore
 
 1. Set the population, number of days and seed. Expand **Economic settings** to adjust incomes, catch range, food lifetime and price ladder. For a scarcity experiment choose the **Scarcity** preset.
-2. Watch morning income, gathering, the market, dinner and night. A green check signals BUY, an hourglass signals WAIT. Hover over a consumer for its decision or click to pin its finances and inventory. Click a grave to identify the consumer and day of death.
-3. Use **Previous** and **Next step** (← and →) to inspect one event at a time. During a transition, Next step finishes that animation and holds. Press Play to resume continuous playback. Space toggles playback with focus on the world. The timeline covers computed days. Next lot, Next day and Finish wait for recorded events.
+2. Watch morning income, gathering, the market, dinner and night. A green check signals BUY, an hourglass signals WAIT, a star marks the winner and a red face marks a bidder who missed out or a fisherman whose fish was discarded. Hover over a consumer for its decision or click to pin its finances and inventory. Click a grave to identify the consumer and day of death.
+3. Use **Previous** and **Next step** (← and →) to inspect one event at a time, such as one price or one round of bids. While a step holds, everyone strolls around until the next one. This is only for show and changes nothing in the run. Press Play to resume continuous playback at 0.5× to 10×. Space toggles playback with focus on the world. The **FinFlow** button pauses and opens a menu to resume, watch from day 1 or start a new simulation. The timeline covers computed days. **Skip to next fish**, **Skip to next day** and **Skip to end** wait for recorded events.
 4. Open **Results** for the daily chart, species totals, household finances, sale log, full JSON and sales CSV. **Watch** returns to the selected lot. **Run with same seed** changes strategy while preserving the other input settings. Select the earlier run in the comparison. The last six completed runs are stored in IndexedDB for this browser origin. Export any run you want to keep. Replay uses only saved decisions.
 
 ### Following an auction
 
-All catches appear together. Each price appears before the group decisions. A winner is highlighted before the exchange updates balances and stock. A dash means the decision was unavailable. After the market, watch the return home, dinner, hunger and spoilage, then night and deaths.
+The auction manager on the podium calls each fish, price and result. All catches appear together. Each price appears before the group decisions. When several consumers bid at the same price, dice mark them and a light runs over them before it stops on the recorded random winner. A winner is highlighted before the exchange updates balances and stock. A dash means the decision was unavailable. After the market, watch the return home, dinner, hunger and spoilage, then night and deaths.
 
 Double-click a villager to follow them. Use **Return to overview** or Escape to release the camera. Click a consumer and expand **Decision history** to see revealed actions and reasons up to the current step. Rewinding restores the earlier ledger and history. **Sound** controls ambience and effects separately. Pause silences both. Playback uses local recordings and saved decisions.
 

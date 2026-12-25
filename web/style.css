@@ -341,6 +341,16 @@ header button {
 #resources {
   margin-left: auto;
 }
+#resources small {
+  color: #b7d8ec;
+}
+#game[data-playback='paused'] #phase::after {
+  content: 'Paused';
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 1px 7px;
+}
 #resources span,
 .row label,
 #phase {
@@ -397,7 +407,7 @@ header button {
   padding: 6px 10px;
 }
 #pause {
-  min-width: 40px;
+  min-width: 82px;
   color: var(--gold);
 }
 #seek {
@@ -608,6 +618,10 @@ tr:last-child td {
   }
 }
 @media (max-width: 760px) {
+  #game[data-playback='paused'] #phase::after {
+    content: 'Ⅱ';
+    padding: 0 5px;
+  }
   .metrics {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -705,9 +719,6 @@ tr:last-child td {
     padding: 5px 4px;
     line-height: 1.05;
     min-height: 36px;
-  }
-  #pause {
-    min-width: 28px;
   }
   #speed {
     min-width: 50px;

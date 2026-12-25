@@ -124,6 +124,9 @@ export function soundStep(scene, cue = true, speed = 1) {
       if (buyers) play('card', 0.62)
       if (buyers > 1 && !fast) play('card', 0.43, 0.085)
       break
+    case 'Tie':
+      for (let i = 0; i < (fast ? 1 : 4); i++) play('tick', 0.2, (i * (i + 3) * 0.09) / speed)
+      break
     case 'Winner':
       play('chime', fast ? 0.055 : 0.11)
       break
