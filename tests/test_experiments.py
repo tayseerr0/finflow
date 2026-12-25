@@ -14,8 +14,9 @@ from langgraph_auction import run_auction
 from local_auction import run_local_auction
 from strategies import population, rules
 
-PLAN = {"urgent_limits": {"H": 30, "S": 0, "T": 40}, "limits": {"H": 0, "S": 0, "T": 15},
-        "enough_food": 4, "reason": "Tuna first."}
+PLAN = {"facts": {"food_supply": 3, "food_needed_tonight": 0, "days_left": 2, "budget": 100}, "situation": "Fed today.",
+        "safe_tonight": True, "last_day": False, "nights_to_cover": 2, "reason": "Tuna first.",
+        "urgent_limits": {"H": 30, "S": 0, "T": 40}, "limits": {"H": 0, "S": 0, "T": 15}, "enough_food": 4}
 
 
 def reply(answer):
@@ -129,9 +130,17 @@ class DailyPlanTests(unittest.TestCase):
     def test_contract_rejects_malformed_plans(self):
         self.assertEqual(valid_plan(PLAN), PLAN)
         for change in ({"enough_food": -1}, {"enough_food": True}, {"reason": " "}, {"urgent_limits": {"H": 1, "S": 1}},
-                       {"limits": {"H": 1.5, "S": 1, "T": 1}}, {"limits": None}, {"extra": 1}):
+                       {"limits": {"H": 1.5, "S": 1, "T": 1}}, {"limits": None}, {"extra": 1},
+                       {"facts": None}, {"facts": {**PLAN["facts"], "budget": "100"}}, {"situation": ""},
+                       {"safe_tonight": 1}, {"last_day": None}, {"nights_to_cover": -1}):
             self.assertIsNone(valid_plan({**PLAN, **change}), change)
         self.assertIsNone(valid_plan([]))
+        bare = {key: PLAN[key] for key in ("urgent_limits", "limits", "enough_food", "reason")}
+        self.assertEqual(valid_plan(bare, steps=False), bare)
+        self.assertIsNone(valid_plan(bare))
+        self.assertIsNone(valid_plan(PLAN, steps=False))
+        # A wrong fact is a mistake to score, not a broken reply.
+        self.assertIsNotNone(valid_plan({**PLAN, "facts": {**PLAN["facts"], "food_supply": 9}}))
 
     @patch("gemini_reasoning.sleep")
     @patch("gemini_reasoning.urlopen")

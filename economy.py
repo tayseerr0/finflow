@@ -209,7 +209,8 @@ def simulate(config, live=None, *, auction=None, agents=None):
     """Yield one record per day.
 
     Experiments may replace the auction engine, or pass agents: a function that receives the
-    morning's market and returns that day's reasoner. The configured policy is then unused.
+    morning's market, with the previous day's sales as "yesterday", and returns that day's reasoner. The
+    configured policy is then unused.
     """
     if auction is None:
         # Imported here so that the browser demo can simulate without LangGraph.
@@ -224,6 +225,7 @@ def simulate(config, live=None, *, auction=None, agents=None):
              for i, name in enumerate(FISHERS[:config.fishers])]
     opening = dict.fromkeys(FISH_TYPES, config.start)
     first_id = 1
+    lots = None
     for day in range(1, config.days+1):
         initial, catches = market(config, day, people, opening, first_id)
         for boat, catch in zip(boats, catches):
@@ -231,7 +233,7 @@ def simulate(config, live=None, *, auction=None, agents=None):
         morning = deepcopy(people)
         before = deepcopy(boats)
         if agents is not None:
-            reasoner = agents(initial)
+            reasoner = agents({**initial, "yesterday": lots})
         final = auction(initial, tie_seed=config.seed + day, reasoner=reasoner)
         lots = settle(day, people, boats, final)
         for lot, item in zip(lots, initial["remaining_fish"], strict=True):

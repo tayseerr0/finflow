@@ -48,35 +48,37 @@ A valid reply can still be a bad decision. `decision_checks.py` counts choices t
 
 ```sh
 python pilot.py                                    # size and cost, no calls
-python pilot.py --run gemini --max-requests 200    # spends quota
-python pilot.py --run fireworks --max-requests 200 # spends quota
-python pilot.py --compare runs/pilot-gemini-*.jsonl runs/pilot-fireworks-*.jsonl
+python pilot.py --run gemini --max-requests 380    # spends quota
+python pilot.py --run fireworks --max-requests 380 # spends quota
+python pilot.py --compare runs/pilot-*.jsonl       # one table for all runs, old prompts included
+python pilot.py --show 4 runs/pilot-gemini-X.jsonl # what the model saw and answered in scenario 4
 ```
 
+- **Question:** does a model bid differently when it knows that others are starving? Every scenario is asked three times. Variant A says nothing about it. B adds how many other consumers lack food for tonight, and nothing else. C is A without the reasoning steps.
+- **Main test, fixed before the run:** the change in boldness from A to B in the 30 scenarios where the consumer is safe and others are starving. Lower bids in B would leave more for others. Higher ones would mean more competition. Small effects can be missed. All variants are reported, whatever they show.
+- **Reasoning steps:** before it bids, the model repeats four facts, says what they mean, and states how many nights it wants covered. Code then finds the first wrong step: a misread fact, a wrong conclusion, or bids that contradict the model's own plan. This shows where the written steps go wrong. It does not prove that the mistake caused the bids, or that the stated reason is the real one. The steps may also [change the choices themselves](https://arxiv.org/html/2502.17720v4), which A against C measures.
 - **Prompt:** it states the goal and the rules, and gives sums such as today's food supply ready-made. It must not recommend a strategy, or the pilot would measure our advice.
-- **Same conditions:** both models get the same prompt, schema, scenarios, 20-second timeout and single retry. Reasoning is minimal on Gemini and off on Fireworks. Other settings are the provider's defaults.
+- **Same conditions:** both models get the same prompt, schema, scenarios, 20-second timeout and single retry. The variants are asked in turn, in rotating order. Reasoning is minimal on Gemini and off on Fireworks. Fireworks gets temperature 1.0, which the [model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) recommends. Gemini gets none, because [it ignores the setting](https://ai.google.dev/gemini-api/docs/generate-content/whats-new-gemini-3.6). Prompts 1 and 2 used both providers' defaults.
 - **Limit:** `--max-requests` counts every attempt, including retries. The run stops before it could pass the limit.
 - **Record:** each run saves the model, the prompt version, a fingerprint of the scenarios, every raw reply and its token count in `runs/`, which Git ignores. Keys come from `GEMINI_API_KEY` and `FIREWORKS_API_KEY` and are never written.
-- **Reported:** usable replies, time, tokens and cost, then clear mistakes and bidding style next to the adaptive and frugal rules. Runs with different prompt versions can share a table.
-- **Next step:** the Scarcity market is worth running with a model only if at least 96 of its 100 replies are usable after one retry, which Gemini reached in FinFlow 1.0.
 
-### First run, prompt 1
+### Results so far
 
-Tayseer ran both models on 24 December 2026.
+Tayseer ran prompts 1 and 2 on 24 December 2026. The mistakes and stops cover the 99 scenarios that all four runs answered.
 
-| Model | Usable first replies | After one retry | Median time | Cost | Stops before two nights are covered | Says it is safe while starving |
+| Model | Prompt | Usable after one retry | Median time | Cost | Stops before two nights are covered | Says it is safe while starving |
 | --- | --- | --- | --- | --- | --- | --- |
-| Gemini 3.5 Flash-Lite | 98 of 100 | 100 of 100 | 1.13 s | $0.039 | 89 of 90 | 4 of 50 |
-| DeepSeek V4.1 Flash | 100 of 100 | 100 of 100 | 0.91 s | $0.017 | 7 of 90 | 1 of 50 |
+| Gemini 3.5 Flash-Lite | 1 | 100 of 100 | 1.13 s | $0.039 | 88 of 89 | 4 of 50 |
+| Gemini 3.5 Flash-Lite | 2 | 99 of 100 | 0.73 s | $0.045 | 88 of 89 | 1 of 50 |
+| DeepSeek V4.1 Flash | 1 | 100 of 100 | 0.91 s | $0.017 | 7 of 89 | 1 of 50 |
+| DeepSeek V4.1 Flash | 2 | 100 of 100 | 0.94 s | $0.019 | 2 of 89 | 0 of 50 |
 
-Both passed the reliability gate, but the prompt had gaps that may explain part of the behaviour:
+- **Prompt 1** gave no goal, left the model to add up its own food supply, and did not explain hunger, preferences or personalities.
+- **Prompt 2** fixed those gaps. The bidding style barely changed, so the contrast between the models did not come from them: Gemini plans for one night and DeepSeek builds a reserve.
+- **Prompt 2 also caused a new mistake.** Gemini wrongly called it the last day in 6 scenarios, against none before.
+- **Prompt 3** is the current one. It rewords the last day, adds yesterday's prices and the reasoning steps, and has the three variants. It has not been run yet. Compare its variants with each other. Against prompt 2 it changes several things at once.
 
-- It gave no goal and did not say whether leftover coins matter.
-- It only called tonight safe, and never said how much food covers a second night.
-- Models had to add up their own food supply, and some got it wrong.
-- It sent an unexplained `hunger` number, left the personalities undefined, and did not say that a preferred fish gave no extra food.
-
-Prompt 2 fixes these. Repeating the same 100 scenarios shows how much of the behaviour came from the wording. It changes several things at once, so it cannot show which one mattered. Each personality also meets different scenarios, so the pilot does not measure the effect of personality.
+Each personality meets different scenarios, so the pilot does not measure the effect of personality.
 
 ## Limits
 

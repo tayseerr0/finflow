@@ -7,13 +7,25 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from daily_plans import PLAN_INSTRUCTIONS, PLAN_SCHEMA, consumer_view, plan_with_fireworks
+from daily_plans import (BARE_SCHEMA, OTHERS, PLAN_SCHEMA, consumer_view, daily, plan_content, plan_instructions,
+                         plan_with_fireworks, rule_planner)
 from economy import DAILY_NEED, FULL, Settings, food_supply, supper
 from fireworks_reasoning import FIREWORKS_ENDPOINT, FIREWORKS_MODEL
-from pilot import FIRST_PILOT, collect, compare, cost, estimate, fingerprint, judge, load, main, scenarios, tokens
+from experiment import SCARCITY, run
+from pilot import (FIRST_PILOT, collect, compare, cost, estimate, fingerprint, judge, load, main, reasoning,
+                   scenarios, show, tokens)
+from strategies import frugal
 
-PLAN = {"urgent_limits": {"H": 40, "S": 40, "T": 40}, "limits": {"H": 20, "S": 20, "T": 20},
-        "enough_food": 4, "reason": "Stay fed."}
+PLAN = {"facts": {"food_supply": 1, "food_needed_tonight": 1, "days_left": 3, "budget": 60}, "situation": "I am short.",
+        "safe_tonight": False, "last_day": False, "nights_to_cover": 2, "reason": "Stay fed.",
+        "urgent_limits": {"H": 40, "S": 40, "T": 40}, "limits": {"H": 20, "S": 20, "T": 20}, "enough_food": 4}
+
+
+def sound(buyer, **changes):
+    """A plan whose reasoning is right for this consumer."""
+    facts = consumer_view(buyer)
+    return {**PLAN, "facts": {name: facts[name] for name in PLAN["facts"]}, "last_day": buyer["days_left"] == 1,
+            "safe_tonight": facts["food_supply"] >= DAILY_NEED, **changes}
 
 
 def fireworks(answer, finish="stop"):
@@ -57,9 +69,9 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(request.full_url, FIREWORKS_ENDPOINT)
         self.assertEqual(request.get_header("Authorization"), "Bearer offline-only")
         self.assertNotIn("offline-only", request.data.decode())
-        self.assertEqual((body["model"], body["reasoning_effort"]), (FIREWORKS_MODEL, "none"))
-        self.assertEqual(body["messages"][0]["content"], PLAN_INSTRUCTIONS)
-        self.assertEqual(json.loads(body["messages"][1]["content"])["consumer"], consumer_view(self.cases[0][1]))
+        self.assertEqual((body["model"], body["reasoning_effort"], body["temperature"]), (FIREWORKS_MODEL, "none", 1.0))
+        self.assertEqual(body["messages"][0]["content"], plan_instructions())
+        self.assertEqual(json.loads(body["messages"][1]["content"]), plan_content(*self.cases[0]))
         self.assertEqual(body["response_format"]["json_schema"]["schema"], PLAN_SCHEMA)
 
     @patch("gemini_reasoning.urlopen")
@@ -73,30 +85,100 @@ class PilotTests(unittest.TestCase):
             plan = plan_with_fireworks(*self.cases[0], api_key="offline-only")
             self.assertEqual((plan["status"], send.call_count), (status, len(replies)))
 
+    def test_variants_differ_in_one_thing_each(self):
+        without, informed = plan_instructions(), plan_instructions(True)
+        self.assertEqual(informed.replace(OTHERS, ""), without)
+        self.assertNotIn("others_short", without)
+        self.assertNotIn("{others}", without + informed)
+        bare = plan_instructions(steps=False)
+        marker = "Return these fields in this order."
+        self.assertEqual(bare.split(marker)[0], without.split(marker)[0])
+        for field in ("situation", "safe_tonight", "nights_to_cover"):
+            self.assertNotIn(field, bare)
+            self.assertNotIn(field, BARE_SCHEMA["properties"])
+        self.assertNotIn("{form}", bare + without)
+        for view, buyer in self.cases:
+            plain, extra = plan_content(view, buyer), plan_content(view, buyer, True)
+            count = extra["market"].pop("others_short_of_food")
+            self.assertEqual(plain, extra)
+            self.assertNotIn("short_of_food", plain["market"])
+            self.assertEqual(count, view["short_of_food"] - (food_supply(buyer) < DAILY_NEED))
+            self.assertTrue(0 <= count < view["consumers"])
+
+    def test_market_view_reports_yesterday(self):
+        seen = []
+
+        def record(view, buyer):
+            seen.append((buyer["days_left"], view["yesterday"]))
+            return rule_planner(frugal)(view, buyer)
+        days = run(SCARCITY, daily(record))
+        views = dict(seen)
+        self.assertIsNone(views[SCARCITY.days])
+        for day in days[:-1]:
+            view = views[SCARCITY.days - day["day"]]
+            for kind in "HST":
+                lots = [lot for lot in day["lots"] if lot["type"] == kind]
+                prices = [lot["price"] for lot in lots if lot["winner"] is not None]
+                self.assertEqual((view[kind]["sold"], view[kind]["thrown_away"]), (len(prices), len(lots) - len(prices)))
+                self.assertEqual((view[kind]["lowest"], view[kind]["highest"]),
+                                 (min(prices, default=None), max(prices, default=None)))
+
     @patch("gemini_reasoning.urlopen")
     def test_simulated_pilot_on_both_providers(self, send):
         cases = self.cases[:10]
-        send.side_effect = [gemini(PLAN) for _ in cases]
-        first = collect("gemini", "offline-only", 20, self.folder / "g.jsonl", cases, pause=0)
-        send.side_effect = [HTTPError("url", 503, "busy", {}, None)] + [fireworks(PLAN) for _ in cases]
-        second = collect("fireworks", "offline-only", 20, self.folder / "f.jsonl", cases, pause=0)
+
+        def answers(wrap):
+            # Same rotation as collect. Variant B wants less food and C has no steps.
+            replies = {"A": lambda buyer: sound(buyer), "B": lambda buyer: sound(buyer, enough_food=3, nights_to_cover=1),
+                       "C": lambda buyer: {key: PLAN[key] for key in BARE_SCHEMA["properties"]}}
+            return [wrap(replies[variant](buyer))
+                    for n, (_, buyer) in enumerate(cases) for variant in ("ABC", "BCA", "CAB")[n % 3]]
+        with redirect_stdout(StringIO()):
+            send.side_effect = answers(gemini)
+            first = collect("gemini", "offline-only", 60, self.folder / "g.jsonl", cases, pause=0)
+            send.side_effect = [HTTPError("url", 503, "busy", {}, None)] + answers(fireworks)
+            second = collect("fireworks", "offline-only", 70, self.folder / "f.jsonl", cases, pause=0)
         for path in (first, second):
             self.assertNotIn("offline-only", path.read_text())
-        text = compare([load(first, cases), load(second, cases)], cases)
-        self.assertIn("| gemini-3.5-flash-lite | 2 | 10 of 10 | 10 of 10 |", text)
-        self.assertIn("| deepseek-v4p1-flash-1214 | 2 | 9 of 10 | 10 of 10 |", text)
+        text = compare(load(first, cases) + load(second, cases), cases)
+        self.assertIn("| gemini-3.5-flash-lite | 3A | 10 of 10 | 10 of 10 |", text)
+        self.assertIn("| deepseek-v4p1-flash-1214 | 3A | 9 of 10 | 10 of 10 |", text)
+        self.assertIn("| deepseek-v4p1-flash-1214 | 3B | 10 of 10 | 10 of 10 |", text)
         self.assertIn("| 7,000 | 1,000 | $0.005 |", text)
         self.assertIn("on the 10 scenarios", text)
+        self.assertIn("| gemini-3.5-flash-lite | 3B | 0 | 0 | 0 | 10 of 10 | 0 of 10 | 10 of 10 |", text)
+        self.assertRegex(text, r"Starving, others too \| 5 \| 0.00 ± 0.00 \| -1.00 ± 0.00 \|")
+        self.assertIn("(A minus C)", text)
+        self.assertEqual(json.loads(second.read_text().splitlines()[0])["temperature"], 1.0)
+        shown = show(first, 1, cases)
+        self.assertEqual(shown.count("others_short_of_food"), 1)
+        self.assertEqual(shown.count("First wrong step: none"), 2)
+        self.assertEqual(shown.count("Answered"), 3)
         with self.assertRaises(SystemExit):
             load(first, self.cases)
         with self.assertRaises(FileExistsError):
-            collect("gemini", "offline-only", 20, first, cases, pause=0)
+            collect("gemini", "offline-only", 60, first, cases, pause=0)
+
+    def test_reasoning_names_the_first_wrong_step(self):
+        view, buyer = next(case for case in self.cases if food_supply(case[1]) < DAILY_NEED and case[1]["days_left"] > 1)
+        plan = sound(buyer)
+        self.assertIsNone(reasoning(view, buyer, plan))
+        for step, change in (("misread", {"facts": {**plan["facts"], "days_left": 1}, "last_day": True}),
+                             ("conclusion", {"last_day": True}), ("conclusion", {"safe_tonight": True}),
+                             ("contradiction", {"nights_to_cover": 3}), ("contradiction", {"enough_food": 2}),
+                             ("contradiction", {"urgent_limits": {"H": 1, "S": 1, "T": 1}})):
+            self.assertEqual(reasoning(view, buyer, {**plan, **change}), step, change)
+        view, buyer = next(case for case in self.cases if food_supply(case[1]) == DAILY_NEED)
+        # Spare food is a margin.
+        self.assertIsNone(reasoning(view, buyer, sound(buyer, nights_to_cover=1, enough_food=6)))
+        # A safe consumer may stop at once, as long as it only wants tonight covered.
+        self.assertIsNone(reasoning(view, buyer, sound(buyer, nights_to_cover=1, enough_food=0)))
 
     def test_first_pilot_can_be_compared_with_new_runs(self):
         path = self.folder / "old.jsonl"
         header = {"provider": "gemini", "model": "gemini-3.5-flash-lite", "scenarios": FIRST_PILOT}
         path.write_text(json.dumps(header) + "\n")
-        self.assertEqual(load(path, self.cases)[0]["prompt"], 1)
+        self.assertEqual(load(path, self.cases)[0][0]["prompt"], "1")
         # A change to these scenarios would make the finished runs impossible to compare.
         self.assertEqual(fingerprint(self.cases), "c2eecc81732d4db0")
         with self.assertRaises(SystemExit):
@@ -131,10 +213,10 @@ class PilotTests(unittest.TestCase):
     def test_request_limit_holds_when_everything_fails(self, send):
         send.side_effect = lambda *args, **kwargs: (_ for _ in ()).throw(HTTPError("url", 503, "busy", {}, None))
         with redirect_stdout(StringIO()) as output:
-            path = collect("gemini", "offline-only", 5, self.folder / "x.jsonl", self.cases, pause=0)
-        self.assertEqual(send.call_count, 4)
-        self.assertIn("Stopped after 2 scenarios", output.getvalue())
-        self.assertIn("| 2 | 0 of 2 | 0 of 2 |", compare([load(path, self.cases)], self.cases))
+            path = collect("gemini", "offline-only", 11, self.folder / "x.jsonl", self.cases, pause=0)
+        self.assertEqual(send.call_count, 6)
+        self.assertIn("Stopped after 1 scenarios", output.getvalue())
+        self.assertIn("| 3B | 0 of 1 | 0 of 1 |", compare(load(path, self.cases), self.cases))
 
     def test_judge(self):
         view = {"floor": 15, "opening_prices": {"H": 40, "S": 40}}
