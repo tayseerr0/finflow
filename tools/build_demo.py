@@ -18,7 +18,7 @@ from economy import LIMITS, Settings, simulate  # noqa: E402
 
 # Everything the simulation imports. None of these may need LangGraph.
 ENGINE = ("auction_merchant.py", "auction_resolver.py", "auction_scenario.py", "economy.py",
-          "local_auction.py", "shared_reasoning.py", "demo/bridge.py")
+          "local_auction.py", "play.py", "shared_reasoning.py", "demo/bridge.py")
 PRESETS = {preset["name"]: Settings(**preset["settings"])
            for preset in json.loads((ROOT / "web/presets.json").read_text(encoding="utf-8"))}
 OPENING = PRESETS["Easy"]

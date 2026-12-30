@@ -1,4 +1,5 @@
-// Loads Python once, then answers each { id, config } message with one record per simulated day.
+// Loads Python once, then answers each { id, config } message with one record per
+// simulated day. A message that also has answers is a move in a game and gets one record.
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'
 
 async function start() {
@@ -25,11 +26,12 @@ engine.then(
   },
 )
 
-onmessage = async ({ data: { id, config } }) => {
+onmessage = async ({ data: { id, config, answers, known } }) => {
   const bridge = await engine.catch(() => null)
   if (!bridge) return
   try {
-    bridge.run(config, (record) => postMessage({ id, record }))
+    if (answers !== undefined) postMessage({ id, record: bridge.move(config, answers, known) })
+    else bridge.run(config, (record) => postMessage({ id, record }))
   } catch (error) {
     console.error(error)
     postMessage({ id, error: 'The market could not run. Check settings and retry.' })

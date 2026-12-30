@@ -17,7 +17,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import PlainTextResponse
 
 from economy import LIMITS, Settings, simulate
+from langgraph_auction import run_auction
 from live_market import LiveMarket
+from play import Finished, play
 
 WEB = Path(__file__).parent.resolve() / "web"
 MAX_BODY = 2048
@@ -91,6 +93,9 @@ def create_app(live: LiveMarket | None = None, *, allowed_hosts=LOCAL_HOSTS,
                max_runs: int = 2) -> FastAPI:
     live = live or LiveMarket(0)
     slots = BoundedSemaphore(max_runs)
+    # Moves of a game are short, so they wait their turn instead of being refused.
+    moves = BoundedSemaphore(max_runs)
+    finished = Finished()
     app = FastAPI(title="FinFlow", version="2.0", docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.add_middleware(RequestGuard)
@@ -103,13 +108,29 @@ def create_app(live: LiveMarket | None = None, *, allowed_hosts=LOCAL_HOSTS,
     def settings() -> dict:
         return {"defaults": asdict(Settings()), "limits": LIMITS, "live": live.remaining}
 
+    def same_origin(request, origin):
+        # Browsers always send Origin on a POST. Other sites must not start runs here.
+        if origin and urlsplit(origin).netloc != request.headers["host"]:
+            raise HTTPException(403, "Cross-origin runs are not allowed")
+
+    @app.post("/play")
+    def move(body: dict[str, Any], request: Request, origin: Annotated[str | None, Header()] = None) -> dict:
+        same_origin(request, origin)
+        if not moves.acquire(timeout=20):
+            raise HTTPException(503, "Too many games are waiting")
+        try:
+            return play(Settings.parse(body.get("config")), body.get("answers"), run_auction,
+                        body.get("known", 0), finished)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        finally:
+            moves.release()
+
     @app.post("/simulate", response_class=StreamingResponse)
     def run(body: dict[str, Any], request: Request,
             origin: Annotated[str | None, Header()] = None,
             x_finflow_live: Annotated[str | None, Header()] = None):
-        # Browsers always send Origin on a POST. Other sites must not start runs here.
-        if origin and urlsplit(origin).netloc != request.headers["host"]:
-            raise HTTPException(403, "Cross-origin runs are not allowed")
+        same_origin(request, origin)
         try:
             config = Settings.parse(body)
         except ValueError as error:

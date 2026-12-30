@@ -55,7 +55,7 @@ python -m venv .venv
 
 Then open http://127.0.0.1:8787. On Windows, double-click **Run FinFlow.cmd** instead.
 
-For a quick demonstration, choose **Watch a market** and start **Learn**, which explains each step. Then compare **Easy** with **Hard**, which has the same catch but consumers without memory. The [guide](docs/guide.md) covers the controls, the economic rules, the logs and the optional Gemini mode, which consumes provider quota.
+To take part yourself, choose **Play** and try to survive seven days. For a quick demonstration, choose **Watch a market** and start **Learn**, which explains each step. Then compare **Easy** with **Hard**, which has the same catch but consumers without memory. The [guide](docs/guide.md) covers the controls, the economic rules, the logs and the optional Gemini mode, which consumes provider quota.
 
 A server reached under another host name must list that name in `FINFLOW_ALLOWED_HOSTS`. It listens on `PORT`, 8787 by default.
 
@@ -92,6 +92,7 @@ Read the [method and limits](docs/experiments.md) or the [full tables](docs/expe
 | `fireworks_reasoning.py`, `pilot.py` | Fireworks adapter, and a two-model pilot that makes no calls unless asked |
 | `ai_markets.py` | Whole markets where one model plans for all 12 consumers. Makes no calls unless asked |
 | `experiment.py`, `strategies.py` | Offline experiments and the rules they compare |
+| `play.py` | A game with a person in one consumer's place, replayed from their answers |
 | `local_auction.py` | Plain-loop engine for experiments and the browser demo, checked against LangGraph |
 | `daily_plans.py`, `decision_checks.py` | One bidding plan per day, and checks for clearly wrong decisions |
 | `api.py`, `serve.py` | FastAPI application and launcher |

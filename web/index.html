@@ -14,9 +14,9 @@
       <div class="brand">
         <h1>FinFlow<span>2.0</span></h1>
       </div>
-      <nav class="panel" id="menu" aria-label="Main menu">
+      <nav class="panel" id="menu" aria-label="Main menu" inert>
         <button type="button" class="primary" data-go="markets">Watch a market</button>
-        <button type="button" disabled>Play <small>Coming later</small></button>
+        <button type="button" id="start-game">Play <small>7 days, about 10 min</small></button>
         <button type="button" id="history" hidden>Past runs</button>
         <button type="button" data-go="mixer">Sound</button>
       </nav>
@@ -138,6 +138,29 @@
         </details>
         <input id="seek" type="range" min="0" value="0" max="0" aria-label="Seek computed events" />
       </div>
+      <section id="play" class="hud" aria-label="Your villager" hidden>
+        <nav id="parts" aria-label="Parts of the day">
+          <button data-part="morning">Morning</button>
+          <button data-part="auction">Auction</button>
+          <button data-part="evening">Evening</button>
+        </nav>
+        <div id="me"></div>
+        <div id="moves">
+          <div id="bids">
+            <button data-move="B" class="primary" title="Buy at this price (B)">Buy</button>
+            <button data-move="W" title="Wait for a lower price (W)">Wait</button>
+            <button data-move="S" title="Let the others have this fish (S)">Skip this fish</button>
+            <button id="leave-auction" title="Stop bidding until tomorrow">Done for today</button>
+          </div>
+          <div id="leaving">
+            <button id="watch-rest">Stay and watch</button>
+            <button id="to-evening" class="primary">Go to the evening</button>
+            <button id="keep-bidding">Keep bidding</button>
+          </div>
+          <button id="onward" class="primary"></button>
+          <p id="hint" role="status"></p>
+        </div>
+      </section>
       <button id="invite" hidden>Recorded run · Pick your own market</button>
       <div id="tip" class="hud" role="status" hidden>
         <p></p>

@@ -29,3 +29,15 @@ export async function* simulate(config, signal) {
     for (const line of records) yield JSON.parse(line)
   }
 }
+
+// Sends every answer so far and returns the days from `known` on, with the next question.
+export async function play(config, answers, known, signal) {
+  const response = await fetch('/play', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config, answers, known }),
+    signal,
+  })
+  if (!response.ok) throw Error('Game unavailable (' + response.status + ').')
+  return response.json()
+}
