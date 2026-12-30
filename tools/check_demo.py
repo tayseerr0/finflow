@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from economy import Settings, simulate  # noqa: E402
+from langgraph_auction import run_auction  # noqa: E402
+from play import play  # noqa: E402
 from tools.build_demo import PRESETS  # noqa: E402
 
 DESKTOP = {"viewport": {"width": 1280, "height": 800}}
@@ -50,6 +52,40 @@ def fill(page, config):
             field.set_checked(value)
         else:
             field.fill(str(value))
+
+
+def game(page):
+    """Buy one fish, then leave every auction early until the player starves."""
+    page.locator("#start-game").click()
+    onward = page.locator("#onward")
+    expect(onward).to_have_text("Go to the auction", timeout=60_000)
+    page.locator("#speed").select_option("10")
+    onward.click()
+    buy = page.locator('[data-move="B"]')
+    expect(buy).to_be_enabled(timeout=20_000)
+    buy.click()
+    end = page.locator("#same")
+    while True:
+        page.locator("#leave-auction").click(timeout=20_000)
+        page.locator("#to-evening").click()
+        expect(onward).to_contain_text("Sleep", timeout=20_000)
+        onward.click()
+        morning = onward.filter(has_text="Go to the auction")
+        expect(end.or_(morning).first).to_be_visible(timeout=20_000)
+        if end.is_visible():
+            break
+        morning.click()
+    expect(page.locator("#content")).to_contain_text("You starved on day")
+    page.locator("#rest").click()
+    onward.click()
+    expect(page.locator("#content")).to_contain_text("You starved on day")
+    page.locator("#all").click()
+    with page.expect_download() as download:
+        page.locator("#json").click()
+    run = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+    expected = json.loads(json.dumps(play(Settings(**run["config"]), run["answers"], run_auction)))
+    assert run["days"] == expected["days"], "Game differs from LangGraph"
+    assert run["computer"] == expected["computer"]
 
 
 def visit(page, address):
@@ -87,6 +123,8 @@ def visit(page, address):
         assert run["config"] == asdict(config), run["config"]
         assert run["days"] == json.loads(json.dumps(list(simulate(config)))), "Days differ from LangGraph"
         page.locator("#new").click()
+    page.locator('#markets [data-go="menu"]').click()
+    game(page)
     assert not problems, problems
 
 

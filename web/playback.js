@@ -5,6 +5,7 @@ export function fedCount(day) {
 
 // Each step represents the visible state at its destination. Share unchanged
 // snapshots so long runs and backward seeks never need a second simulation.
+// In a game, an open day ends at the price that the player is asked about.
 export function daySteps(day, income) {
   const steps = []
   let people = day.morning
@@ -30,6 +31,10 @@ export function daySteps(day, income) {
       offer = { ...offer, bids }
       add('auction', 'Decisions', 1.25, offer)
     })
+    if (lot.open) {
+      add('auction', 'Price', 0.9, { lot, price: lot.prices.at(-1), round: lot.prices.length })
+      return steps
+    }
     if (!lot.winner) {
       add('auction', 'Discard', 1.2, { ...offer, outcome: true })
       continue

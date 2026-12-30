@@ -130,11 +130,21 @@ const homes = [
 const decor = []
 // Where nobody strolls, as [left, top, right, bottom]: inside scenery, or hidden right behind it.
 const solid = [[-84, -72, 84, -12]]
+// What stops the player: only the ground that things stand on, so they can walk behind the rest.
+const bases = []
+function base(x, y, half, depth) {
+  bases.push([x - half - 3, y - depth, x + half + 3, y + 2])
+}
 function prop(key, x, y, scale = 1) {
   const half = (rects[key][2] * scale) / 2
+  const top = rects[key][3] * scale
   if (!key.startsWith('flower'))
-    solid.push([x - half - 5, y - Math.max(7, rects[key][3] * scale - 7), x + half + 5, y + 6])
-  decor.push({ x, y, draw: () => sprite(key, x, y, scale) })
+    solid.push([x - half - 5, y - Math.max(7, top - 7), x + half + 5, y + 6])
+  const building = key.startsWith('house') || key === 'inn'
+  // Trees stand on their trunks and lanterns on their posts.
+  const foot = key === 'tree_pine' || key === 'lantern_post' ? 3 : key.startsWith('tree') ? 6 : 0
+  if (key !== 'flowers_mixed') base(x, y, foot ? foot * scale : half, building ? top * 0.4 : 5)
+  decor.push({ x, y, half, top, draw: () => sprite(key, x, y, scale) })
 }
 function build() {
   shore()
@@ -204,9 +214,11 @@ function build() {
     prop('barrel', x - 32, y + 1)
     prop('lantern_post', x + 18, y + 3, 1.6)
   }
-  decor.push({ x: -118, y: 100, draw: () => sprite('windmill_anim', -118, 100, 0.65, 8, time * 5) })
+  base(-118, 100, 15, 22)
+  decor.push({ x: -118, y: 100, half: 17, top: 60, draw: () => sprite('windmill_anim', -118, 100, 0.65, 8, time * 5) })
   solid.push([-148, 33, -88, 105])
-  decor.push({ x: 0, y: -18, draw: stall })
+  base(0, -18, 80, 10)
+  decor.push({ x: 0, y: -18, half: 40, top: 54, draw: stall })
   for (const side of [-1, 1]) {
     prop('goods_fish', side * 56, -19, 1.25)
     prop('crate', side * 48, -17)
@@ -367,9 +379,7 @@ function route(actor, role, scene) {
   }
   if (role === 'consumer') {
     // Up to three people per house, standing clear of the trees and of each other.
-    const [x, y] = homes[n % homes.length]
-    const place = Math.floor(n / homes.length)
-    const start = [x + [-15, 15, 0][place], y + [14, 14, 32][place]]
+    const start = doorstep(n)
     const outside = mornings[n]
     const market = seat(actor.id)
     if (phase === 'morning') return [outside, outside, 1]
@@ -419,14 +429,14 @@ const spots = new Map()
 const goals = new Map()
 const REACH = 46
 const STROLL = 16
-function open(x, y) {
+function open(x, y, blocks = solid) {
   if (coast(x, y) > 0.89) return false
-  return !solid.some(([l, t, r, b]) => x > l && x < r && y > t && y < b)
+  return !blocks.some(([l, t, r, b]) => x > l && x < r && y > t && y < b)
 }
-function clear(x, y, dx, dy) {
-  const steps = Math.ceil(Math.hypot(dx, dy) / 5)
+function clear(x, y, dx, dy, stride = 5, blocks = solid) {
+  const steps = Math.ceil(Math.hypot(dx, dy) / stride)
   for (let i = 1; i <= steps; i++)
-    if (!open(x + (dx * i) / steps, y + (dy * i) / steps)) return false
+    if (!open(x + (dx * i) / steps, y + (dy * i) / steps, blocks)) return false
   return true
 }
 function stroll(key, x, y, roaming, delta, gap) {
@@ -490,20 +500,224 @@ function stroll(key, x, y, roaming, delta, gap) {
   }
   return s
 }
+// The player's own villager. They walk where the keys or a click send them, around the scenery.
+const PACE = 52
+const CELL = 6
+let me = null
+let heading = [0, 0]
+let trail = []
+let marked = null
+let pointer = null
+export function steer(dx, dy) {
+  heading = [dx, dy]
+  if (dx || dy) trail = []
+}
+export function walkTo(clientX, clientY) {
+  if (!me) return
+  let goal = [(clientX - view.x) / view.zoom, (clientY - view.y) / view.zoom]
+  // A click on the marker, or on the arrow that points to it, leads to its middle.
+  const near = marked && Math.abs(goal[0] - marked[0]) < 14 && Math.abs(goal[1] - marked[1] + 16) < 28
+  if (near || (pointer && Math.hypot(clientX - pointer[0], clientY - pointer[1]) < 32)) goal = marked
+  trail = findPath([me.x, me.y], goal)
+}
+// Breadth first over a coarse grid, to the reachable cell nearest the goal.
+function findPath(from, goal) {
+  const key = (i, j) => i + ',' + j
+  const at = (i, j) => [from[0] + i * CELL, from[1] + j * CELL]
+  const came = new Map([[key(0, 0), null]])
+  const queue = [[0, 0]]
+  let best = [0, 0]
+  let shortest = Math.hypot(goal[0] - from[0], goal[1] - from[1])
+  for (let head = 0; head < queue.length; head++) {
+    const [i, j] = queue[head]
+    const [x, y] = at(i, j)
+    const left = Math.hypot(goal[0] - x, goal[1] - y)
+    if (left < shortest) {
+      shortest = left
+      best = [i, j]
+    }
+    if (left < CELL) break
+    for (const [a, b] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const next = key(i + a, j + b)
+      if (came.has(next) || !open(...at(i + a, j + b), bases)) continue
+      came.set(next, [i, j])
+      queue.push([i + a, j + b])
+    }
+  }
+  const cells = []
+  for (let cell = best; cell; cell = came.get(key(...cell))) cells.unshift(at(...cell))
+  if (shortest < CELL * 1.5 && open(...goal, bases)) cells.push(goal)
+  // Cut the corners of the grid wherever the straight line is free.
+  const path = []
+  let here = from
+  while (cells.length) {
+    let n = cells.length - 1
+    while (n > 0 && !clear(...here, cells[n][0] - here[0], cells[n][1] - here[1], 1, bases)) n--
+    here = cells[n]
+    path.push(here)
+    cells.splice(0, n + 1)
+  }
+  return path
+}
+function walk(delta) {
+  let [dx, dy] = heading
+  let far = PACE * delta
+  // A path already leads around everything.
+  const guided = !dx && !dy && trail.length > 0
+  if (guided) {
+    dx = trail[0][0] - me.x
+    dy = trail[0][1] - me.y
+    const left = Math.hypot(dx, dy)
+    if (left <= far) {
+      far = left
+      trail.shift()
+    }
+  }
+  const length = Math.hypot(dx, dy)
+  me.moving = length > 0 && delta > 0
+  if (!me.moving) return
+  me.dx = dx
+  me.dy = dy
+  const x = me.x + (dx / length) * far
+  const y = me.y + (dy / length) * far
+  // Slide along whatever is in the way. Someone who starts inside an obstacle may walk out.
+  const stuck = guided || !open(me.x, me.y, bases)
+  if (stuck || open(x, me.y, bases)) me.x = x
+  if (stuck || open(me.x, y, bases)) me.y = y
+}
+const doorstep = (n) => {
+  const [x, y] = homes[n % homes.length]
+  const row = Math.floor(n / homes.length)
+  return [x + [-15, 15, 0][row], y + [14, 14, 32][row]]
+}
+const roams = (scene) => scene.phase === 'morning' || scene.event === 'Hunger'
+// Where the player should go next: their place at the auction, or home to sleep once they left it.
+function destination(scene) {
+  if (!scene.arrive || !me || !roams(scene)) return null
+  if (scene.phase === 'morning') return seat(scene.player)
+  const home = doorstep(scene.player - 1)
+  if (Math.hypot(me.x - home[0], me.y - home[1]) > 24) me.away = true
+  return me.away ? home : null
+}
+function placePlayer(actor, scene, delta) {
+  const home = doorstep(actor.id - 1)
+  if (roams(scene)) {
+    if (!me) {
+      me = { x: home[0], y: home[1], dx: 0, dy: 1, moving: false, away: false }
+      trail = []
+    }
+    walk(delta / (scene.speed || 1))
+    return { x: me.x, y: me.y, dx: me.dx, dy: me.dy, moving: me.moving }
+  }
+  if (scene.phase === 'gathering') {
+    const from = me ? [me.x, me.y] : home
+    const to = seat(actor.id)
+    const t = ease(clamp(scene.progress / 0.82))
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+    const moving = t < 1 && Math.hypot(dx, dy) > 2
+    return { x: mix(from[0], to[0], t), y: mix(from[1], to[1], t), dx, dy, moving }
+  }
+  me = null
+  return null
+}
+// Scenery in front of the player turns see-through, so that they never lose their villager.
+function hides(item) {
+  const middle = me ? me.y - 9 : 0
+  return (
+    !!me &&
+    me.y < item.y &&
+    Math.abs(me.x - item.x) < item.half + 2 &&
+    middle > item.y - item.top &&
+    middle < item.y
+  )
+}
+function ellipse(x, y, r, color, alpha, line) {
+  c.save()
+  c.globalAlpha = alpha
+  c.beginPath()
+  c.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2)
+  c.lineWidth = line || 1
+  c[line ? 'strokeStyle' : 'fillStyle'] = color
+  c[line ? 'stroke' : 'fill']()
+  c.restore()
+}
+function ring(x, y) {
+  ellipse(x, y - 1, 9, '#ffcf61', 0.45)
+  ellipse(x, y - 1, 9, '#112844', 0.7, 2.4)
+  ellipse(x, y - 1, 9, '#ffe27a', 1, 1.2)
+}
+// Unlike anything else on the island, so that it stands out on sand and grass.
+const SIGN = '#38e1ff'
+// A glowing spot on the ground with a beam and an arrow, as many games mark the next place to go.
+function marker([x, y]) {
+  const beat = (time * 0.8) % 1
+  ellipse(x, y, 13, SIGN, 0.45)
+  ellipse(x, y, 13, '#0b4f7a', 0.9, 2.6)
+  ellipse(x, y, 13, '#c9f8ff', 1, 1.3)
+  ellipse(x, y, 13 + beat * 9, SIGN, 1 - beat, 1.5)
+  const beam = c.createLinearGradient(0, y - 46, 0, y)
+  beam.addColorStop(0, SIGN + '00')
+  beam.addColorStop(1, SIGN + 'aa')
+  c.fillStyle = beam
+  c.fillRect(Math.round(x - 11), Math.round(y - 46), 22, 46)
+}
+function arrowDown(x, y) {
+  const top = Math.round(y - 38 + Math.sin(time * 5) * 3)
+  for (const [grow, color] of [
+    [1, '#112844'],
+    [0, '#8ff0ff'],
+  ]) {
+    box(x - 2 - grow, top - grow, 5 + 2 * grow, 7 + grow, color)
+    for (let i = 0; i < 6; i++) box(x - 5 - grow + i, top + 6 + i + grow, 11 + 2 * grow - 2 * i, 1, color)
+  }
+}
+// On the edge of the screen, an arrow points to a marker that is out of view.
+function compass([x, y], W, H) {
+  const sx = view.x + x * view.zoom
+  const sy = view.y + y * view.zoom
+  const small = W < 760
+  const [left, right, top, bottom] = [34, W - 34, small ? 150 : 130, H - (small ? 290 : 230)]
+  if (sx > left && sx < right && sy > top && sy < bottom) return
+  const px = Math.max(left, Math.min(sx, right))
+  const py = Math.max(top, Math.min(sy, bottom))
+  pointer = [px, py]
+  c.save()
+  c.translate(px, py)
+  c.rotate(Math.atan2(sy - py, sx - px))
+  const push = Math.sin(time * 5) * 3
+  c.fillStyle = SIGN
+  c.strokeStyle = '#112844'
+  c.lineWidth = 4
+  c.beginPath()
+  c.moveTo(18 + push, 0)
+  c.lineTo(-10 + push, -15)
+  c.lineTo(-3 + push, 0)
+  c.lineTo(-10 + push, 15)
+  c.closePath()
+  c.stroke()
+  c.fill()
+  c.restore()
+}
 function place(actor, role, scene, delta = 0) {
   const n = actor.id - 1
   const consumer = role === 'consumer'
   const { phase } = scene
+  const own = consumer && scene.player === actor.id ? placePlayer(actor, scene, delta) : null
   const [from, to, t] = route(actor, role, scene)
-  const travelling = t > 0 && t < 1 && (from[0] !== to[0] || from[1] !== to[1])
-  const x = mix(from[0], to[0], t)
-  const y = mix(from[1], to[1], t)
+  const travelling = !own && t > 0 && t < 1 && (from[0] !== to[0] || from[1] !== to[1])
+  const x = own ? own.x : mix(from[0], to[0], t)
+  const y = own ? own.y : mix(from[1], to[1], t)
   const fishing = role === 'fisher' && (phase === 'preview' || (phase === 'morning' && t === 1))
   const key = role + actor.id
   const free = (consumer && phase === 'morning') || scene.event === 'Hunger'
   // The walk to the auction starts wherever a stroll ended. After that everyone keeps their place.
   if (!free && phase !== 'gathering') strolls.delete(key)
-  const s = stroll(
+  const s = own ? { x: 0, y: 0, dx: own.dx, dy: own.dy, moving: own.moving } : stroll(
     key,
     x,
     y,
@@ -525,6 +739,7 @@ function place(actor, role, scene, delta = 0) {
       const scale = consumer ? 0.69 : 0.82
       const shake = this.angry ? Math.round(Math.sin(time * 38 + n)) : 0
       if (role === 'manager' && to === PODIUM && t === 1) podium()
+      if (consumer && scene.player === actor.id) ring(this.x, this.y)
       shadow(this.x, this.y, 13)
       if (fishing) sprite('fisherman_fish_left', this.x - 7, this.y, 0.82, 8, time * 6 + n)
       else if (travelling || s.moving)
@@ -549,12 +764,12 @@ function podium() {
 }
 // What the auction manager calls out at each moment of a sale.
 function call(scene) {
-  const { event, lot, price, day, fleet } = scene
+  const { event, lot, price, people, fleet } = scene
   if (event === 'Offer') return fishNames[lot.type] + ' from ' + fleet[lot.fisher - 1].name + '!'
   if (event === 'Price') return price + ' coins!'
   if (event === 'Decisions') return 'Any bids?'
   if (event === 'Tie') return 'Tie! I pick…'
-  if (event === 'Winner') return day.people[lot.winner - 1].name + '!'
+  if (event === 'Winner') return lot.winner === scene.player ? 'You win!' : people[lot.winner - 1].name + '!'
   if (event === 'Exchange') return 'Sold!'
   if (event === 'Discard') return 'No buyer!'
 }
@@ -777,6 +992,11 @@ export function render(scene, seconds, delta) {
     targetX = W / 2 - pos.x * zoom
     targetY = H / 2 - (pos.y - 10) * zoom
   }
+  if (scene.arrive && me && !focus) {
+    zoom = Math.max(wide, near * (small ? 0.85 : 0.72))
+    targetX = W / 2 - me.x * zoom
+    targetY = H * (small ? 0.42 : 0.46) - me.y * zoom
+  }
   if (freeView && !preview) {
     zoom = freeView.zoom
     targetX = freeView.x
@@ -792,6 +1012,7 @@ export function render(scene, seconds, delta) {
   const objects = decor.slice()
   const labels = []
   hits = []
+  if (preview || phase === 'night') me = null
   const list = preview ? Array.from({ length: 9 }, (_, i) => ({ id: i + 1 })) : people
   const fishers = preview ? [{ id: 1 }, { id: 2 }, { id: 3 }] : fleet
   for (const [role, actors] of [
@@ -822,6 +1043,15 @@ export function render(scene, seconds, delta) {
       const pos = place(a, role, scene, passed)
       objects.push(pos)
       const { x, y } = pos
+      if (consumer && scene.player === a.id)
+        labels.push(() => {
+          c.font = '900 7px Nunito'
+          c.textAlign = 'center'
+          box(x - 9, y + 5, 18, 9, '#112844')
+          box(x - 8, y + 6, 16, 7, '#ffcf61')
+          c.fillStyle = '#112844'
+          c.fillText('You', Math.round(x), Math.round(y + 12))
+        })
       const bid = consumer && bids?.find((b) => b.id === a.id)
       if (!preview && role !== 'manager')
         hits.push({
@@ -890,8 +1120,18 @@ export function render(scene, seconds, delta) {
       }
     }
   }
+  marked = destination(scene)
+  pointer = null
+  if (marked) marker(marked)
   objects.sort((a, b) => a.y - b.y)
-  for (const item of objects) item.draw()
+  for (const item of objects) {
+    if (item.top) {
+      item.alpha = mix(item.alpha ?? 1, hides(item) ? 0.5 : 1, Math.min(1, delta * 10))
+      c.globalAlpha = item.alpha
+    }
+    item.draw()
+    c.globalAlpha = 1
+  }
   // Small shore birds, independent of simulation events.
   for (let i = 0; i < 5; i++) {
     const x = ((time * 10 + i * 165) % 820) - 410,
@@ -927,4 +1167,10 @@ export function render(scene, seconds, delta) {
     c.globalAlpha = 1
   }
   if (outcome && lot.winner) transfer(lot, progress)
+  if (marked) {
+    arrowDown(...marked)
+    c.setTransform(ratio, 0, 0, ratio, 0, 0)
+    compass(marked, W, H)
+    if (Math.hypot(me.x - marked[0], me.y - marked[1]) < 9) scene.arrive?.()
+  }
 }

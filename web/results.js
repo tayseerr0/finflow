@@ -9,7 +9,7 @@ const policies = {
   baseline: 'Original collection',
 }
 function providerSummary(run) {
-  const engine = run.engine ?? 'LangGraph'
+  const engine = (run.player ? 'Played by you · ' : '') + (run.engine ?? 'LangGraph')
   if (run.config.policy !== 'gemini') return engine + ' · Local decisions · 0 API calls'
   const bids = run.days.flatMap((d) => d.lots.flatMap((l) => l.rounds.flat()))
   const attempts = bids.flatMap((b) => b.attempts || [])
@@ -156,7 +156,7 @@ function trend(run) {
 function ledger(run) {
   const last = run.days.at(-1)
   const buyers = last.people.map((p) => [
-    p.name,
+    p.name + (p.id === run.player ? ' (you)' : ''),
     species[p.preference],
     p.wins,
     p.favorites,
@@ -203,7 +203,7 @@ function marketRows(run) {
 const lotFields = ['Day', 'Lot', 'Fish', 'Seller', 'Rounds', 'Price', 'Buyer']
 function description(run) {
   const c = run.config
-  return `${policies[c.policy] || 'Gemini'} · ${c.bonus ? 'Preferred bonus' : 'Standard'} · Seed ${c.seed} · ${c.fishers} fishermen · ${c.consumers} consumers · ${run.days.length}/${c.days} days`
+  return `${run.player ? 'Your game against ' : ''}${policies[c.policy] || 'Gemini'} · ${c.bonus ? 'Preferred bonus' : 'Standard'} · Seed ${c.seed} · ${c.fishers} fishermen · ${c.consumers} consumers · ${run.days.length}/${c.days} days`
 }
 function download(run, format) {
   const json = format === 'json'

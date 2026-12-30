@@ -2,10 +2,22 @@
 
 ## Explore
 
-1. Choose **Watch a market**, pick a preset and press **Start**. **Advanced settings** opens every setting of the selected preset under **Market**, **Food** and **Money**. Yellow values differ from the defaults, and **Undo changes** returns to the preset. Changed settings appear as **Your market** in the list. **Shuffle** draws a new random seed for another run of the same market. The main menu also has **Sound** and, after a completed run, **Past runs**.
+1. Choose **Watch a market**, pick a preset and press **Start**. **Advanced settings** opens every setting of the selected preset under **Market**, **Food** and **Money**. Yellow values differ from the defaults, and **Undo changes** returns to the preset. Changed settings appear as **Your market** in the list. **Shuffle** draws a new random seed for another run of the same market. The main menu also has **Play**, **Sound** and, after a completed run, **Past runs**.
 2. Watch morning income, gathering, the market, dinner and night. A green check signals BUY, an hourglass signals WAIT, a star marks the winner and a red face marks a bidder who missed out or a fisherman whose fish was discarded. Hover over a consumer for its decision or click to pin its finances, inventory and memory. Click a grave to identify the consumer and day of death.
 3. Use **Previous** and **Next step** (← and →) to inspect one event at a time, such as one price or one round of bids. Consumers stroll around in the morning, until they gather for the auction, and again between dinner and sleep. This is only for show and changes nothing in the run. Press Play to resume continuous playback at 0.5× to 10×. Space toggles playback with focus on the world. The **FinFlow** button pauses and opens a menu to resume, watch from day 1 or return to the main menu. The timeline covers computed days. **Skip to next fish**, **Skip to next day** and **Skip to end** wait for recorded events.
 4. Open **Results** for the daily chart, species totals, household finances, sale log, full JSON and sales CSV. **Watch** returns to the selected lot. **Run with same seed** changes strategy while preserving the other input settings. Select the earlier run in the comparison. The last six completed runs are stored in IndexedDB for this browser origin. Export any run you want to keep. Replay uses only saved decisions.
+
+### Playing a villager
+
+**Play** in the main menu puts you in one consumer's place, against 5 others and 2 fishermen with 4 to 6 fish each. The goal is to survive 7 days. The economic rules are the same as in a watched market.
+
+- **Morning:** walk with the arrow keys or WASD, or click or tap where you want to go. The glowing spot marks your place at the auction, and an arrow points to it when it is out of view. Walk into it, or press **Go to the auction**. You can walk behind trees and buildings, which turn see-through while you are there.
+- **Auction:** at each price choose **Buy**, **Wait** or **Skip this fish** (B, W and S). The price waits for you, and everyone's choices appear together afterwards. If several of you want the fish, the winner is drawn at random. Prices you can't afford pass without a question. Once you have food for two nights, you wait automatically unless you press **Buy** in time.
+- **Done for today:** you stop bidding, then stay and watch or go straight to the evening. It warns you when you don't have enough food for tonight.
+- **Evening:** after dinner you can walk around again, then go home or press **Sleep**.
+- **The end:** your result appears next to that of a computer consumer who had your place in the same market. **Same fish again** repeats the catches, and **New game** draws new ones.
+
+The coins, reasons and memories of the others stay hidden during a game. A finished game is saved under **Past runs**, where you can replay it.
 
 ### Following an auction
 

@@ -42,3 +42,15 @@ export async function* simulate(config) {
     if (record.seconds !== undefined) return
   }
 }
+
+// Sends every answer so far and returns the days from `known` on, with the next question.
+export async function play(config, answers, known) {
+  if (failure) throw Error(failure)
+  const id = ++latest
+  const message = await new Promise((resolve) => {
+    receive = resolve
+    worker.postMessage({ id, config: JSON.stringify(config), answers, known })
+  })
+  if (message.failure || message.error) throw Error(message.failure || message.error)
+  return JSON.parse(message.record)
+}

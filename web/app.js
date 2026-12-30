@@ -1,9 +1,10 @@
-import { resetCamera, cameraGesture, render, pick, drawFish } from './world.js'
-import { defaults, limits, live, engine, note, opening, simulate } from './backend.js'
+import { resetCamera, cameraGesture, render, pick, drawFish, steer, walkTo } from './world.js'
+import { defaults, limits, live, engine, note, opening, play, simulate } from './backend.js'
 import { save, show, resultsUI, earlier } from './results.js'
 import { daySteps, fedCount } from './playback.js'
 import { unlock, soundStep, soundRunning } from './audio.js'
 import { tipFor } from './tips.js'
+import { GAME, PLAYER, ending, nextPrice, outlook, pantry, supply } from './play.js'
 const $ = (selector) => document.querySelector(selector)
 const [atlas, presets] = await Promise.all(
   ['harbor.json', 'presets.json'].map((file) => fetch(file).then((r) => r.json())),
@@ -265,6 +266,8 @@ let scene = { phase: 'preview' },
   following,
   single = false,
   guided = false
+// The game in progress: its answers so far, the open question and where the current day's frames begin.
+let game = null
 const explained = new Set()
 const frames = []
 const showResults = resultsUI({
@@ -292,6 +295,7 @@ const showResults = resultsUI({
 function load(record) {
   request?.abort()
   request = null
+  game = null
   run = record
   configure(run.config)
   resetPlayback()
@@ -322,6 +326,8 @@ function resetPlayback() {
   $('#seek').max = 0
   $('#invite').hidden = true
   $('#market').hidden = true
+  $('#play').hidden = true
+  $('#game').append($('.controls'))
   $('#inspector').hidden = true
   $('#tooltip').hidden = true
   $('#phase').textContent = 'Opening the harbor…'
@@ -332,6 +338,7 @@ function resetPlayback() {
 async function start(config, tips = false) {
   request?.abort()
   const controller = (request = new AbortController())
+  game = null
   run = { id: Date.now(), config, days: [], seconds: null, engine }
   unlock()
   resetPlayback()
@@ -363,6 +370,213 @@ async function start(config, tips = false) {
     $('#validation').textContent = error.message
   }
 }
+async function startGame(config) {
+  request?.abort()
+  request = new AbortController()
+  game = { answers: '', question: null, busy: false, openAt: 0, leaving: false, left: false, over: false }
+  run = { id: Date.now(), config, days: [], seconds: null, engine, player: PLAYER, started: Date.now() }
+  unlock()
+  resetPlayback()
+  $('#parts').append($('.controls'))
+  $('#progress').textContent = 'Setting up your market…'
+  if (!(await answer(''))) return
+  seek(0)
+}
+// Send one more answer and take in what happened up to the next question.
+async function answer(letter) {
+  const current = game
+  const { signal } = request
+  current.busy = true
+  current.problem = ''
+  showPlay()
+  try {
+    const next = await play(run.config, current.answers + letter, run.days.length, signal)
+    if (current !== game) return false
+    current.answers += letter
+    current.question = next.question
+    current.leaving = false
+    frames.length = current.openAt
+    for (const day of next.days) {
+      if (!day.open) run.days.push(day)
+      addDay(day)
+      if (!day.open) current.openAt = frames.length
+    }
+    if (!next.question) {
+      run.seconds = Math.round((Date.now() - run.started) / 1000)
+      run.computer = next.computer
+      run.answers = current.answers
+      save(run)
+    }
+    return true
+  } catch (error) {
+    if (current !== game) return false
+    if (!frames.length) {
+      home()
+      show('The game could not start', `<p>${escapeText(error.message)}</p>`, true)
+    } else current.problem = 'That did not go through. Try again.'
+    return false
+  } finally {
+    current.busy = false
+    if (current === game) showPlay()
+  }
+}
+const myTurn = () =>
+  !!game?.question && !game.busy && index === frames.length - 1 && scene.event === 'Price'
+async function bid(letter) {
+  if (!myTurn()) return
+  const at = index
+  if (!(await answer(letter))) return
+  pause(false)
+  seek(at + 1)
+}
+async function leaveAuction(watch) {
+  if (!game.left) {
+    if (!myTurn()) return
+    game.left = true
+    if (!(await answer('D'))) {
+      game.left = false
+      return showPlay()
+    }
+  }
+  pause(false)
+  if (watch) seek(index + 1)
+  else seek(frames.findIndex((f, i) => i > index && f.event === 'Return home'), false, false)
+}
+// The player walks around until they choose to move on, in the morning and after dinner.
+const roaming = () =>
+  !!game && !game.over && !!scene.people && !scene.people[PLAYER - 1].death &&
+  (scene.phase === 'morning' || scene.event === 'Hunger')
+function onward() {
+  if (!roaming()) return
+  steer(0, 0)
+  resetCamera()
+  $('#unfollow').hidden = true
+  pause(false)
+  const next = scene.phase === 'morning' ? 'Gathering' : 'Night'
+  if (next === 'Gathering') game.left = false
+  seek(frames.findIndex((f, i) => i > index && f.event === next))
+}
+function showPlay() {
+  $('#play').hidden = !game || !frames.length || !scene.people
+  if ($('#play').hidden) return
+  const { phase, event, day, lot, price, people } = scene
+  const you = people[PLAYER - 1]
+  const { config } = run
+  const turn = myTurn()
+  const roam = roaming()
+  const alive = !you.death
+  const part = phase === 'gathering' ? 'auction' : phase === 'night' ? 'evening' : phase
+  for (const button of $('#parts').querySelectorAll('[data-part]')) {
+    const name = button.dataset.part
+    button.setAttribute('aria-current', String(name === part))
+    button.disabled = !(
+      (name === 'auction' && roam && part === 'morning') ||
+      (name === 'evening' && part === 'auction' && (turn || game.left))
+    )
+  }
+  const fed = event === 'Hunger' || phase === 'night'
+  $('#me').innerHTML = alive
+    ? `${foodBar(you.food)}<span>${art('coin_gold')}<b>${you.budget}</b> coins <small>+${config.income} each morning</small></span>
+      <span>Pantry · ${pantry(you, config, day.day, fish)}</span>
+      <strong class="${supply(you, config) < 2 ? 'danger' : ''}">${day.day === config.days && fed ? 'That was the last dinner.' : outlook(you, config, fed)}</strong>`
+    : `<strong class="danger">You starved on day ${you.death}.</strong>`
+  const auction = part === 'auction' && phase === 'auction' && alive
+  const asking = auction && (game.leaving || game.left)
+  $('#bids').hidden = !auction || asking
+  $('#leaving').hidden = !asking
+  $('#watch-rest').hidden = $('#keep-bidding').hidden = game.left
+  for (const button of $('#bids').children) button.disabled = !turn
+  for (const button of $('#leaving').children) button.disabled = game.busy
+  $('[data-move="B"]').textContent = turn ? `Buy for ${price}` : 'Buy'
+  const last = day.day === config.days
+  $('#onward').hidden = !roam && (alive || game.over === false)
+  $('#onward').textContent = !alive
+    ? 'Skip to the end'
+    : phase === 'morning'
+      ? 'Go to the auction'
+      : last
+        ? 'Sleep through the last night'
+        : 'Sleep until day ' + (day.day + 1)
+  $('#hint').textContent = hint({ turn, roam, alive, phase, lot, price, you })
+}
+function hint({ turn, roam, alive, phase, lot, price, you }) {
+  if (game.problem) return game.problem
+  if (!alive) return 'The others play on without you.'
+  if (phase === 'morning' && roam)
+    return 'Walk with the arrow keys, or click or tap. The glowing spot is your place at the auction.'
+  if (roam) return 'Take a walk if you like, then go home to sleep.'
+  if (phase !== 'auction') return ''
+  if (game.left) return 'You stopped bidding for today.'
+  if (game.leaving)
+    return supply(you, run.config) < 2
+      ? 'You do not have enough food for tonight. If you stop now, you will starve.'
+      : 'Stop bidding for today?'
+  if (!turn) return ''
+  if (game.question.stocked) return 'You have enough food, so you wait unless you press Buy.'
+  const next = nextPrice(lot, price, run.config.floor)
+  return next === null
+    ? 'This is the lowest price. If nobody buys, the fish is thrown away.'
+    : `If nobody buys now, the price drops to ${next}.`
+}
+for (const button of document.querySelectorAll('[data-move]'))
+  button.onclick = () => bid(button.dataset.move)
+$('#leave-auction').onclick = () => {
+  if (!myTurn()) return
+  game.leaving = true
+  showPlay()
+}
+$('#keep-bidding').onclick = () => {
+  game.leaving = false
+  elapsed = 0
+  showPlay()
+}
+$('#watch-rest').onclick = () => leaveAuction(true)
+$('#to-evening').onclick = () => leaveAuction(false)
+$('#onward').onclick = () => {
+  if (roaming()) return onward()
+  pause(false)
+  seek(frames.length - 1, true, false)
+}
+$('[data-part="auction"]').onclick = onward
+$('[data-part="evening"]').onclick = () =>
+  game.left ? leaveAuction(false) : $('#leave-auction').click()
+const newSeed = () => Math.floor(Math.random() * (limits.seed[1] + 1))
+$('#start-game').onclick = () => startGame({ ...defaults, ...GAME, seed: newSeed() })
+// Shown when the player dies, and again when the market closes.
+function endGame() {
+  const { title, html } = ending(run)
+  const dead = run.days.at(-1).people[PLAYER - 1].death
+  const more = dead && index < frames.length - 1
+  game.over = true
+  $('#stats').disabled = false
+  pause(true)
+  showPlay()
+  show(
+    title,
+    `${html}<div class="actions"><button id="again" class="primary">New game</button>
+    <button id="same">Same fish again</button>
+    ${more ? '<button id="rest">Watch the others</button>' : ''}
+    <button id="all">All results</button><button id="leave">Main menu</button></div>`,
+    true,
+  )
+  const { config } = run
+  const click = (id, action) => {
+    const button = $('#' + id)
+    if (button)
+      button.onclick = () => {
+        $('#modal').close()
+        action()
+      }
+  }
+  click('again', () => startGame({ ...config, seed: newSeed() }))
+  click('same', () => startGame(config))
+  click('rest', () => {
+    pause(false)
+    seek(index + 1)
+  })
+  click('all', () => showResults('results', run))
+  click('leave', home)
+}
 function pickMarket(config) {
   configure(config)
   go('markets')
@@ -373,6 +587,8 @@ function home() {
   $('#sound').open = false
   request?.abort()
   request = null
+  game = null
+  steer(0, 0)
   $('#modal').close()
   $('#game').hidden = true
   $('#setup').hidden = false
@@ -386,7 +602,8 @@ function pause(value, manual = false) {
   if (!value) $('#tip').hidden = true
   holding = manual
   paused = value
-  $('#pause').textContent = value || single ? '▶ Play' : 'Ⅱ Pause'
+  $('#pause').textContent = (value || single ? '▶' : 'Ⅱ') + (game ? '' : value || single ? ' Play' : ' Pause')
+  $('#pause').setAttribute('aria-label', value || single ? 'Play' : 'Pause')
   $('#game').dataset.playback = value ? 'paused' : single ? 'step' : 'playing'
 }
 // In a guided run, stop at the end of the first event of each kind and explain it.
@@ -405,6 +622,10 @@ $('#quiet').onclick = () => {
   $('#pause').click()
 }
 function status() {
+  if (game) {
+    $('#progress').textContent = ''
+    return
+  }
   const waiting = jump || index === frames.length - 1
   const day = waiting ? Math.min(run.days.length + 1, run.config.days) : run.days.length
   $('#progress').textContent =
@@ -428,14 +649,15 @@ function seek(i, settled = false, cue = true) {
   $('#resources').innerHTML =
     `<span title="Surviving consumers">${art('heart')}${alive.length}/${people.length} <small>alive</small></span>
     <span title="Coins the fishermen have earned so far">${art('coin_gold')}${sum(fleet, 'revenue')} <small>in sales</small></span>
-    <span title="Fish sold today">${art('tuna')}${sum(fleet, 'sold') - sum(day.fleet_start, 'sold')}/${scene.event === 'Fishing' ? '…' : day.lots.length} <small>sold today</small></span>`
-  const fed = fedCount(day)
+    <span title="Fish sold today">${art('tuna')}${sum(fleet, 'sold') - sum(day.fleet_start, 'sold')}/${scene.event === 'Fishing' ? '…' : day.catches.reduce((a, b) => a + b, 0)} <small>sold today</small></span>`
   const market = $('#market')
   market.textContent = ''
   if (scene.event === 'Catch')
     market.textContent = day.catches.map((count, i) => fleet[i].name + ' × ' + count).join(' · ')
-  if (scene.event === 'Dinner')
+  if (scene.event === 'Dinner') {
+    const fed = fedCount(day)
     market.textContent = fed + ' ate · ' + (alive.length - fed) + ' had nothing to eat'
+  }
   if (scene.event === 'Hunger')
     market.textContent =
       alive.filter((p) => p.hunger).length +
@@ -444,15 +666,15 @@ function seek(i, settled = false, cue = true) {
       ' fish spoiled'
   if (scene.event === 'Night')
     market.textContent = day.deaths.length
-      ? 'Died · ' + day.deaths.map((id) => people[id - 1].name).join(', ')
+      ? 'Died · ' + day.deaths.map((id) => nameOf(people[id - 1])).join(', ')
       : 'Everyone survived tonight'
   market.hidden = !lot && !market.textContent
   if (lot) {
     let label = 'Presenting'
     if (round) label = 'Round ' + round
     if (scene.event === 'Tie') label = tied.length + ' equal bids'
-    if (scene.event === 'Winner') label = 'Winner · ' + people[lot.winner - 1].name
-    if (outcome) label = lot.winner ? 'Sold to ' + people[lot.winner - 1].name : 'Discarded'
+    if (scene.event === 'Winner') label = 'Winner · ' + nameOf(people[lot.winner - 1])
+    if (outcome) label = lot.winner ? 'Sold to ' + nameOf(people[lot.winner - 1]) : 'Discarded'
     const missing = bids?.filter((b) => b.action === 'NO_DECISION').length
     const count =
       scene.event === 'Decisions'
@@ -475,7 +697,9 @@ function seek(i, settled = false, cue = true) {
   if (following?.role === 'consumer' && people[following.id - 1].death) follow(null)
   if (inspected) inspect(inspected)
   status()
+  if (game) showPlay()
 }
+const nameOf = (person) => (person.id === run.player ? 'You' : person.name)
 const sum = (items, key) => items.reduce((total, x) => total + x[key], 0)
 function checkJump() {
   if (!jump) return
@@ -509,6 +733,7 @@ function checkJump() {
   } else status()
 }
 function complete() {
+  if (game) return endGame()
   single = false
   soundRunning(false)
   pause(true)
@@ -553,20 +778,21 @@ $('#home').onclick = () => {
   show(
     'Paused',
     `<div class="actions"><button id="resume" class="primary">${resume ? 'Resume' : 'Back to the island'}</button>
-    <button id="restart" ${frames.length ? '' : 'disabled'}>Watch from day 1</button>
+    ${game ? '' : `<button id="restart" ${frames.length ? '' : 'disabled'}>Watch from day 1</button>`}
     <button id="leave">Main menu</button></div>
-    <p class="note">Going to the main menu ends this run.</p>`,
+    <p class="note">Going to the main menu ends this ${game ? 'game' : 'run'}.</p>`,
     true,
   )
   $('#resume').onclick = () => {
     $('#modal').close()
     if (resume) pause(false)
   }
-  $('#restart').onclick = () => {
-    $('#modal').close()
-    pause(false)
-    seek(0)
-  }
+  if (!game)
+    $('#restart').onclick = () => {
+      $('#modal').close()
+      pause(false)
+      seek(0)
+    }
   $('#leave').onclick = home
 }
 $('#invite').onclick = () => {
@@ -602,13 +828,16 @@ function details(hit) {
   const bid = isBuyer && scene.bids?.find((b) => b.id === hit.id)
   if (!isBuyer)
     return `<strong>${actor.name} · Fisherman</strong><p>${actor.caught} caught · ${actor.sold} sold</p>${actor.revenue} coins earned`
+  const secret = game && actor.id !== PLAYER
   const stock = actor.stock.map((i) => fish[i.type]).join(', ') || 'Empty'
-  return `<strong>${actor.name} · Consumer</strong>
-    <p>${actor.personality} · Prefers ${fish[actor.preference]}</p>
-    <p>${actor.budget} coins · ${actor.wins} won<br>Stock · ${stock}${actor.credit ? '<br>One bonus dinner available' : ''}</p>
+  // A player may not look into the purses and plans of the others.
+  const purse = secret ? '' : actor.budget + ' coins · '
+  return `<strong>${nameOf(actor)}${run.player === actor.id ? '' : ' · Consumer'}</strong>
+    ${run.player === actor.id ? '' : `<p>${actor.personality} · Prefers ${fish[actor.preference]}</p>`}
+    <p>${purse}${actor.wins} won<br>Stock · ${stock}${actor.credit ? '<br>One bonus dinner available' : ''}</p>
     ${condition(actor)}
-    ${memories(actor)}
-    ${bid ? '<p><strong>' + bid.action + '</strong> ' + escapeText(bid.reason) + '</p>' : ''}`
+    ${secret ? '' : memories(actor)}
+    ${bid ? '<p><strong>' + bid.action + '</strong> ' + (secret ? '' : escapeText(bid.reason)) + '</p>' : ''}`
 }
 function memories(actor) {
   if (actor.death || !actor.memory?.length) return ''
@@ -673,7 +902,7 @@ function historyFor(id, start = index) {
       break
     }
     rows.push(`<p>Day ${frame.day.day} · ${fish[frame.lot.type]} #${frame.lot.product} · ${frame.price} coins<br>
-      <strong>${bid.action}</strong> ${escapeText(bid.reason)}${bid.dialogue ? '<br>“' + escapeText(bid.dialogue) + '”' : ''}</p>`)
+      <strong>${bid.action}</strong> ${game && id !== PLAYER ? '' : escapeText(bid.reason)}${bid.dialogue ? '<br>“' + escapeText(bid.dialogue) + '”' : ''}</p>`)
   }
   return rows.join('') || '<p>No decisions revealed yet.</p>'
 }
@@ -742,7 +971,47 @@ $('#island').onclick = (e) => {
   if (dragging) return
   if (!frames.length) return
   $('#tooltip').hidden = true
-  inspect(pick(e.clientX, e.clientY))
+  const hit = pick(e.clientX, e.clientY)
+  if (roaming() && (!hit || (hit.role === 'consumer' && hit.id === PLAYER))) {
+    walkTo(e.clientX, e.clientY)
+    inspect(null)
+  } else inspect(hit)
+}
+const directions = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  KeyW: [0, -1],
+  KeyS: [0, 1],
+  KeyA: [-1, 0],
+  KeyD: [1, 0],
+}
+const held = new Set()
+function walkKeys() {
+  let [dx, dy] = [0, 0]
+  for (const code of held) {
+    dx += directions[code][0]
+    dy += directions[code][1]
+  }
+  steer(dx, dy)
+}
+document.addEventListener('keyup', (e) => {
+  if (held.delete(e.code)) walkKeys()
+})
+addEventListener('blur', () => {
+  held.clear()
+  steer(0, 0)
+})
+function playKey(e) {
+  if (roaming() && directions[e.code]) {
+    e.preventDefault()
+    held.add(e.code)
+    walkKeys()
+  } else if (!e.repeat && myTurn() && !game.leaving) {
+    const letter = e.key.toUpperCase()
+    if ('BWS'.includes(letter)) bid(letter)
+  }
 }
 document.addEventListener('keydown', (e) => {
   if (!frames.length || $('#modal').open || e.target.matches('select,input')) return
@@ -750,8 +1019,10 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault()
     $('#pause').click()
   }
-  if (e.key === 'ArrowRight') $('#next').click()
-  if (e.key === 'ArrowLeft') $('#back').click()
+  if (game) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) playKey(e)
+  } else if (e.key === 'ArrowRight') $('#next').click()
+  else if (e.key === 'ArrowLeft') $('#back').click()
   if (e.key === 'Escape') {
     follow(null)
     inspect(null)
@@ -776,7 +1047,14 @@ function animate(now) {
           if (!explain()) pause(true, true)
         } else if (explain()) {
           // Playback waits for the visitor.
-        } else if (index + 1 < frames.length) seek(index + 1)
+        } else if (roaming() && scene.event !== 'Fishing') {
+          // The player moves on when they are ready.
+        } else if (myTurn()) {
+          // Someone with enough food lets the sales run, with a moment to step in.
+          if (game.question.stocked && !game.leaving && !game.problem && elapsed > 2.4) bid('W')
+        } else if (game && !game.over && scene.event === 'Night' && scene.people[PLAYER - 1].death)
+          endGame()
+        else if (index + 1 < frames.length) seek(index + 1)
         else if (run.seconds !== null) complete()
       }
     }
@@ -784,7 +1062,9 @@ function animate(now) {
   if (holding && !$('#modal').open) clock += dt
   scene.follow = following
   scene.speed = Number($('#speed').value)
-  const buffering = index === frames.length - 1 && scene.progress === 1 && run?.seconds === null
+  scene.player = run?.player
+  scene.arrive = roaming() ? onward : null
+  const buffering = !game && index === frames.length - 1 && scene.progress === 1 && run?.seconds === null
   soundRunning(
     (screen === 'mixer' && !document.hidden) ||
     !!frames.length &&
@@ -798,6 +1078,8 @@ function animate(now) {
   requestAnimationFrame(animate)
 }
 requestAnimationFrame(animate)
+// Clicks are lost until everything above has loaded.
+$('#menu').inert = false
 if (opening) {
   const record = await fetch(opening).then((r) => r.json())
   save(record)
